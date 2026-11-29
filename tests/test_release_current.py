@@ -64,4 +64,4 @@ if a[:2]==['storage','ls']:
         else:
             assert not deletes
         runs=[c[3] for c in calls if c[:3]==['scheduler','jobs','run']]
-        assert set(runs)=={'weather-live-metar-clouds','weather-live-radar','weather-live-satellite','weather-live-forecast','weather-live-air-quality'}
+        assert set(runs)=={'weather-live-metar-clouds','weather-live-radar','weather-live-satellite','weather-live-forecast','weather-live-air-quality','weather-live-nbm-grid'}

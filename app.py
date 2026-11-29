@@ -432,6 +432,37 @@ def forecast_api():
         return jsonify(error="The NWS forecast is unavailable. Please try again shortly."), 502
 
 
+@app.get("/api/nbm")
+def nbm_api():
+    from nbm_grid import HOURLY, OUTLOOK, LATITUDE, LONGITUDE, hourly_rows, outlook_rows
+
+    now = utcnow()
+    try:
+        hourly = prepared_snapshot(HOURLY, 3 * 3600)
+        if hourly is not None:
+            try:
+                reports = prepared_snapshot("metar-clouds", 3600)
+            except ValueError:
+                reports = None
+            history = observation_history(reports.get("observationReports", []), now) if reports else []
+            anchor = datetime.fromisoformat(history[0]["hour"]) if history else None
+            rows = hourly_rows(hourly, now, anchor)
+            if not rows:
+                return jsonify(error="The Hopkins NBM forecast is waiting for a newer run."), 503, {"Cache-Control": "no-store"}
+            try:
+                extended = prepared_snapshot(OUTLOOK, 18 * 3600)
+            except ValueError:
+                extended = None
+            return jsonify(cycle=hourly["cycle"], checkedAt=hourly["checkedAt"], stale=hourly["stale"],
+                           point=[LATITUDE, LONGITUDE], grid=hourly["points"][0]["grid"], hourly=rows,
+                           outlookCycle=extended["cycle"] if extended else None,
+                           outlookStale=extended["stale"] if extended else None,
+                           outlook=outlook_rows(extended, now) if extended else []), 200, {"Cache-Control": "no-store"}
+    except Exception:
+        app.logger.exception("Prepared Hopkins NBM forecast unavailable")
+    return jsonify(error="The Hopkins NBM forecast is being prepared."), 503, {"Cache-Control": "no-store"}
+
+
 @app.get("/api/satellite/<product>")
 def satellite_api(product):
     from satellite import DEFAULT_PRODUCT, PRODUCTS, page_url, parse_loop, latest_frames, frame_window

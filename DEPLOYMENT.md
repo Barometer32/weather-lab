@@ -10,7 +10,7 @@ bash release-plots.sh
 
 The release validates service identities and existing schedule targets before building. It stages and checks the website, updates the collector, configures the schedules and waits for prepared weather data. Progress is printed during verification. Website traffic changes only after the staged pages and prepared products pass. The public website retains at least one warm instance. Other resource settings, image retention and weather data are preserved.
 
-The release then verifies the live website and removes the retired RAPMETAR, Hourly LAMP and three-airport averages schedules if present. On failure the script stops and prints the failing command.
+Allow time on the first release for the collector to prepare both NBM sections. The release checks the prepared forecasts before switching website traffic. It then verifies the live site and removes the retired LAMP and station-bulletin NBM jobs if present. On failure the script stops and prints the failing command.
 
 ## Cleanup without deployment
 
