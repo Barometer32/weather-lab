@@ -39,7 +39,7 @@ collector_revision="$(gcloud run services describe weather-collector "${run[@]}"
   python3 -c 'import json,sys; print(next(t["revisionName"] for t in json.load(sys.stdin)["status"]["traffic"] if t.get("tag")==sys.argv[1]))' "$tag")"
 gcloud run services update-traffic weather-collector "${run[@]}" --to-revisions="$collector_revision=100"
 python3 configure_live_jobs.py
-for job in weather-live-metar-clouds weather-live-radar weather-live-satellite weather-live-forecast weather-live-hourly weather-live-air-quality; do
+for job in weather-live-metar-clouds weather-live-radar weather-live-satellite weather-live-forecast weather-live-air-quality; do
   gcloud scheduler jobs run "$job" "${scheduler[@]}"
 done
 log="$(mktemp /tmp/weather-ready.XXXXXX)"
@@ -57,14 +57,17 @@ gcloud run services update-traffic weather-lab "${run[@]}" --to-revisions="$web_
 gcloud run services update weather-lab "${run[@]}" --min="$warm_min"
 python3 verify_weather_release.py "$site" --all-products
 python3 cleanup_weather_jobs.py --apply --only-job weather-live-nbm
+python3 cleanup_weather_jobs.py --apply --only-job weather-live-hourly
 
-# Remove the prepared NBM snapshot only after its collector has been retired.
+# Remove retired forecast snapshots after their collectors are disabled.
 data_bucket="$(gcloud run services describe weather-collector "${run[@]}" --format=json |
   python3 -c 'import json,sys; env=json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env",[]); print(next(e["value"] for e in env if e["name"]=="WEATHER_DATA_BUCKET"))')"
 [[ "$data_bucket" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || { echo 'Could not verify the Weather Lab data bucket.' >&2; exit 1; }
-nbm_snapshot="gs://$data_bucket/live/nbm.json"
 prepared_objects="$(gcloud storage ls "gs://$data_bucket/live/" --project="$project")"
-if grep -Fxq -- "$nbm_snapshot" <<< "$prepared_objects"; then
-  gcloud storage rm "$nbm_snapshot" --project="$project"
-fi
+for snapshot in nbm.json hourly-lamp-v3.json; do
+  object="gs://$data_bucket/live/$snapshot"
+  if grep -Fxq -- "$object" <<< "$prepared_objects"; then
+    gcloud storage rm "$object" --project="$project"
+  fi
+done
 printf 'Weather Lab is live at %s. CURRENT opens first.\n' "$site"

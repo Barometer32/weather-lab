@@ -110,21 +110,13 @@ def test_nbm_schedule_is_retired_only_when_it_targets_nbm():
     assert cleanup.plan(rows, COLLECTOR) == ([], [old])
 
 
-def test_hourly_lamp_schedule_is_created_and_preserved():
-    rows = [row for row in required() if row['name'] != cleanup.PARENT+'weather-live-hourly']
-    create = next(command for command in configure(rows, COLLECTOR) if 'weather-live-hourly' in command)
-    assert create[3:6] == ['create', 'http', 'weather-live-hourly']
-    assert '--schedule=0 * * * *' in create and '--max-retry-attempts=3' in create
-    assert '--uri='+COLLECTOR+'/collect/hourly' in create
-
+def test_hourly_lamp_schedule_is_retired_only_when_it_targets_lamp():
     old = job('weather-live-hourly', 'hourly')
-    rows.append(old)
-    assert cleanup.plan(rows, COLLECTOR) == ([], [])
-    update = next(command for command in configure(rows, COLLECTOR) if 'weather-live-hourly' in command)
-    assert update[3] == 'update' and '--schedule=0 * * * *' in update
-    old.update(schedule='0 * * * *', attemptDeadline='60s', retryConfig={
-        'retryCount': 3, 'minBackoffDuration': '60s', 'maxBackoffDuration': '240s'})
+    rows = required() + [old]
+    assert cleanup.plan(rows, COLLECTOR) == ([old], [])
     assert all('weather-live-hourly' not in command for command in configure(rows, COLLECTOR))
+    old['httpTarget']['uri'] = COLLECTOR+'/collect/forecast'
+    assert cleanup.plan(rows, COLLECTOR) == ([], [old])
 
 
 def test_revision_cleanup_protects_active_latest_and_scheduled_tag():
