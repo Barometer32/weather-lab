@@ -20,7 +20,7 @@
   <script defer src="/static/air-quality-views.js?v=airq-source-hours-v3"></script>
   <script defer src="/static/radar-roads.js?v=primary-roads-option-v1"></script>
   <script defer src="/static/viewport-fit.js?v=viewport-v1"></script>
-  <script defer src="/static/nbm-text.js?v=nbm-three-station-v1"></script>
+  <script defer src="/static/nbm-text.js?v=nbm-hourly-columns-v1"></script>
   <script defer src="/static/app.js?v=nbm-three-station-v1"></script>
 </head>
 <body>
@@ -150,9 +150,8 @@
       <div class="nbm-hourly-wrap" role="region" aria-label="Scrollable NBM hourly forecast" tabindex="0">
         <table class="nbm-hourly">
           <thead><tr><th scope="col">Time</th><th scope="col">Temp</th><th scope="col">Dewpoint</th>
-            <th scope="col">Wind</th><th scope="col">Sky cover</th>
-            <th scope="col">Cloud base</th><th scope="col">Ceiling</th>
-            <th scope="col">Precip. chance</th><th scope="col">Precip. amount</th><th scope="col">Solar</th></tr></thead>
+            <th scope="col">Wind speed</th><th scope="col">Sky cover</th><th scope="col">Ceiling</th>
+            <th scope="col">Precip. chance</th><th scope="col">Precip. amount</th></tr></thead>
           <tbody id="nbm-hours"></tbody>
         </table>
       </div>

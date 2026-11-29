@@ -12,7 +12,7 @@ GitHub branch: `rtmetar-default-20261111`.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.
 - **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets.
-- **NBM** averages NOAA text bulletins for KFCM, KMIC and KMSP from the same model run. Up to 24 forecast rows begin one hour after CURRENT, with one-hour precipitation chance and liquid-equivalent amount alongside temperature, dew point, wind, clouds and solar flux. The seven-day outlook uses the NBE bulletin plus NBH for the near term.
+- **NBM** averages NOAA text bulletins for KFCM, KMIC and KMSP from the same model run. Up to 24 forecast rows begin one hour after CURRENT, with one-hour precipitation chance and liquid-equivalent amount alongside temperature, dew point, wind speed, sky cover and ceiling. The seven-day outlook uses the NBE bulletin plus NBH for the near term.
 - **AIR Q** uses prepared Minnesota maps from EPA AirNow’s latest and 24-hour combined AQI contour layers. Each source hour appears after its image loads.
 
 ## Background updates

@@ -62,7 +62,11 @@ def check_layout(base):
     assert '<option value="truecolor" selected>True Color</option>' in options
     assert '/static/app.js?v=nbm-three-station-v1' in html
     assert '/static/style.css?v=nbm-three-station-v1' in html
-    assert '/static/nbm-text.js?v=nbm-three-station-v1' in html
+    assert '/static/nbm-text.js?v=nbm-hourly-columns-v1' in html
+    nbm_table = html.split('<table class="nbm-hourly">', 1)[1].split('</table>', 1)[0]
+    assert re.findall(r'<th scope="col">([^<]+)</th>', nbm_table) == [
+        "Time", "Temp", "Dewpoint", "Wind speed", "Sky cover", "Ceiling", "Precip. chance", "Precip. amount"
+    ]
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert 'aria-controls="observations">CURRENT</button>' in html
