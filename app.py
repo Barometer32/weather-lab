@@ -432,36 +432,6 @@ def forecast_api():
         return jsonify(error="The NWS forecast is unavailable. Please try again shortly."), 502
 
 
-@app.get("/api/nws/places")
-def nws_places_api():
-    from nws_travel import search
-
-    query = request.args.get("q", "").strip()
-    if not 2 <= len(query) <= 80:
-        return jsonify(error="Enter a U.S. city and state or a five-digit ZIP code."), 400
-    try:
-        return jsonify(places=search(query))
-    except (OSError, ValueError):
-        app.logger.exception("NWS place catalog unavailable")
-        return jsonify(error="Location search is temporarily unavailable."), 503
-
-
-@app.get("/api/nws/weather")
-def nws_weather_api():
-    from nws_travel import NoCoverage, weather
-
-    lat, lon = (request.args.get(key, type=float) for key in ("lat", "lon"))
-    if not valid_number(lat, -90, 90) or not valid_number(lon, -180, 180):
-        return jsonify(error="Valid latitude and longitude are required."), 400
-    try:
-        return jsonify(weather(lat, lon)), 200, {"Cache-Control": "no-store"}
-    except NoCoverage as error:
-        return jsonify(error=str(error)), 404
-    except (OSError, ValueError, KeyError):
-        app.logger.exception("NWS point data unavailable")
-        return jsonify(error="NWS data is temporarily unavailable for this location."), 503
-
-
 @app.get("/api/satellite/<product>")
 def satellite_api(product):
     from satellite import DEFAULT_PRODUCT, PRODUCTS, page_url, parse_loop, latest_frames, frame_window

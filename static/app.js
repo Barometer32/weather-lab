@@ -280,7 +280,7 @@ async function loadSatellite(force = false) {
   }
 }
 
-const tabs = ["observations","clouds","radar","satellite","forecast","air-quality","nws"];
+const tabs = ["observations","clouds","radar","satellite","forecast","air-quality"];
 function selectTab(id) {
   window.WeatherFullscreen.select?.(id);
   for(const name of tabs) {$(name).hidden=name!==id; $("tab-"+name).setAttribute("aria-selected",String(name===id)); $("tab-"+name).tabIndex=name===id?0:-1;}

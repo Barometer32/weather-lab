@@ -14,8 +14,6 @@ GitHub branch: `rtmetar-default-20261111`.
 - **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets.
 - **AIR Q** uses prepared Minnesota maps from EPA AirNow’s latest and 24-hour combined AQI contour layers. Each source hour appears after its image loads.
 
-- **NWS** is the last tab. Search by U.S. city/state or a five-digit ZIP area for NWS current conditions, active alerts, a 24-hour forecast, and the detailed seven-day outlook. Weather is fetched on demand and cached for up to five minutes. Location lookup uses the 2025 U.S. Census Gazetteers for the 50 states, D.C. and Puerto Rico. For local development, run `python nws_travel.py` to install the catalogs. The container installs them at build time.
-
 ## Background updates
 
 `weather-lab` serves the pages and prepared data. The private `weather-collector` service prepares data while the site is closed. Five Cloud Scheduler tasks are required:
@@ -55,4 +53,4 @@ python3 -m pytest -q
 for test in tests/*.test.js; do node "$test" || exit; done
 ```
 
-`verify_weather_release.py https://weather-lab.cloud.run --all-products` checks CURRENT, NWS search, CLOUDS, imagery and the other retained products. `metar_history.py` retains the bounded official archive reader used by map recovery. `data-lifecycle.json` and `extend_satellite_lifecycle.py` document and preserve the weather bucket's existing retention rules.
+`verify_weather_release.py https://weather-lab.cloud.run --all-products` checks CURRENT, CLOUDS, imagery and the other retained products. `metar_history.py` retains the bounded official archive reader used by map recovery. `data-lifecycle.json` and `extend_satellite_lifecycle.py` document and preserve the weather bucket's existing retention rules.
