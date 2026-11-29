@@ -432,21 +432,6 @@ def forecast_api():
         return jsonify(error="The NWS forecast is unavailable. Please try again shortly."), 502
 
 
-@app.get("/api/nbm")
-def nbm_api():
-    from nbm import SNAPSHOT, VERSION, view
-
-    try:
-        data = prepared_snapshot(SNAPSHOT, 3 * 3600)
-        if data and data.get("version") == VERSION:
-            result = view(data, utcnow())
-            if result["hourly"]:
-                return jsonify(result), 200, {"Cache-Control": "no-store"}
-    except Exception:
-        app.logger.exception("Prepared NBM guidance unavailable")
-    return jsonify(error="The three-airport NBM forecast is waiting for model guidance."), 503, {"Cache-Control": "no-store"}
-
-
 @app.get("/api/satellite/<product>")
 def satellite_api(product):
     from satellite import DEFAULT_PRODUCT, PRODUCTS, page_url, parse_loop, latest_frames, frame_window

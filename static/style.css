@@ -403,19 +403,3 @@ body.map-focus :is(#metar,#clouds) .eyebrow { display:none; }
 .observations-table { overflow-x:auto;border:1px solid var(--border);border-radius:8px; }
 .observations-table table { width:100%;font-size:14px;white-space:nowrap; }.observations-table td,.observations-table th { padding:12px 14px; }
 @media(max-width:650px) { .observations-readings { grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"temperature wind" "dewpoint sun";gap:10px;margin-top:16px; }.observations-reading { min-height:116px;padding:16px 8px; }.observations-reading p { font-size:29px;margin-top:17px; }.observations-table table { font-size:12px; }.observations-table td,.observations-table th { padding:10px 6px; } }
-
-#nbm { overflow-y:auto; }
-.nbm-content { width:100%; max-width:1100px; margin:0 auto; padding-bottom:16px; }
-#nbm-status, .nbm-note { color:var(--muted); font-size:14px; }
-.nbm-content h2 { font-size:19px; margin:16px 0 8px; }
-.nbm-hourly-wrap { overflow-x:auto; border:1px solid var(--border); border-radius:8px; }
-.nbm-hourly th,.nbm-hourly td { padding:7px 10px; }
-.nbm-hourly th:first-child,.nbm-hourly td:first-child { position:sticky; left:0; }
-.nbm-hourly td:first-child { background:#fff; }
-.nbm-outlook { list-style:none; padding:0; margin:0; }
-.nbm-outlook li { display:grid; grid-template-columns:minmax(146px,1fr) 5fr; gap:12px; padding:10px 0; border-top:1px solid var(--border); }
-.nbm-outlook p { margin:0; }
-@media (max-width:600px) {
-  .nbm-hourly th,.nbm-hourly td { padding:6px 8px; font-size:13px; }
-  .nbm-outlook li { display:block; }
-}
