@@ -8,7 +8,7 @@ GitHub branch: `rtmetar-default-20261111`.
 ## Current pages
 
 - **CURRENT** opens first and shows the hourly temperature, dewpoint and wind averages for KMSP, KFCM and KMIC, plus the live Hopkins sun angle. The last 12 hours show only hours with complete reports from all three airports. The observations reuse the existing hourly collector.
-- **EXPMETAR** maps equal-weight averages from nearby Minnesota airport triplets, including KFCM, KMIC and KMSP. A marker sits the same distance from each of its airports on a spherical Earth. Each hour uses the newest routine METAR at each airport from :40 through :59 before the hour. Click a plot to see its stations and report times.
+- **EXPMETAR** maps equal-weight averages from nearby Minnesota airport triplets, including KFCM, KMIC and KMSP. A marker is inside its three-airport triangle and sits the same distance from each airport on a spherical Earth. Each hour uses the newest routine METAR at each airport from :40 through :59 before the hour. Click a plot to see its stations and report times.
 - **CLOUDS** has its own tab. It shows each eligible airport's sky cover and lowest broken or overcast ceiling, prioritizing KMSP, KFCM and KMIC followed by KSTP where markers crowd. The placement keeps station symbols and ceiling labels clear of one another.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.

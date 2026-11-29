@@ -68,7 +68,7 @@ def check_layout(base):
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
     assert '<section id="expmetar" role="tabpanel" aria-labelledby="tab-expmetar" hidden>' in html
     assert 'id="expmetar-map"' in html and 'id="expmetar-timeline"' in html
-    assert '/static/expmetar.js?v=expmetar-v1' in html
+    assert '/static/expmetar.js?v=expmetar-v2' in html
     assert 'id="forecast-hourly"' not in html and 'forecast-switch' not in html
     assert 'tempest' not in html.lower()
     print("Verified CURRENT opens first and EXPMETAR is the second tab.")
@@ -117,6 +117,7 @@ def check_removed(base):
 
 def check_expmetar(base):
     data = json.loads(read(base, "/api/expmetar"))
+    assert data.get("plotMethod") == "surrounding-triplets-v1"
     frames = data["history"]
     assert data.get("checkedAt") and not data.get("stale"), "EXPMETAR is waiting on the hourly collector"
     assert 0 < len(frames) <= 4 and all(frame["plots"] for frame in frames)

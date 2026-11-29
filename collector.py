@@ -150,14 +150,14 @@ def collect_air_quality(store, now):
 
 
 def collect_hourly_products(store, now):
-    from expmetar import SNAPSHOT_KEY, prepare
+    from expmetar import PLOT_METHOD, SNAPSHOT_KEY, prepare
     from metar_history import station_catalog
 
     result = collect_metar_clouds(store, now)
     try:
         data = store.read_json("live/metar-clouds.json")
         previous = store.read_json(SNAPSHOT_KEY) or {}
-        if previous.get("checkedAt") != data["checkedAt"]:
+        if previous.get("checkedAt") != data["checkedAt"] or previous.get("plotMethod") != PLOT_METHOD:
             catalog = weather.cached("metar-station-catalog", 86400, lambda: station_catalog(weather.download))
             sites = {row["icaoId"]: (row["lat"], row["lon"]) for row in catalog
                      if row.get("state") == "MN" and row.get("icaoId")

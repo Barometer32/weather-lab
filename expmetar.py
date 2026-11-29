@@ -7,6 +7,7 @@ from statistics import mean
 METRO = ("KFCM", "KMIC", "KMSP")
 SNAPSHOT_NAME = "expmetar"
 SNAPSHOT_KEY = f"live/{SNAPSHOT_NAME}.json"
+PLOT_METHOD = "surrounding-triplets-v1"
 EARTH_MILES = 3958.76
 MAX_RADIUS_MILES = 100
 
@@ -40,7 +41,7 @@ def overrides(history, reports, now):
 
 
 def triangles(sites):
-    """Build nearby triplets in a circle-preserving local projection."""
+    """Build nearby triplets that enclose their spherical circumcenters."""
     import numpy as np
     from scipy.spatial import Delaunay, QhullError
 
@@ -57,7 +58,8 @@ def triangles(sites):
     xy = np.column_stack((xyz @ east, xyz @ north)) / (1 + xyz @ origin)[:, None]
 
     def point(indices):
-        a, b, c = xyz[list(indices)]
+        vertices = xyz[list(indices)]
+        a, b, c = vertices
         center = np.cross(b - a, c - a)
         norm = np.linalg.norm(center)
         if norm < 1e-12:
@@ -65,6 +67,11 @@ def triangles(sites):
         center /= norm
         if center @ a < 0:
             center *= -1
+        # Each directed great-circle edge must face the center the same way.
+        # A mixed sign means the airports sit to one side of the plot.
+        sides = np.cross(vertices, np.roll(vertices, -1, axis=0)) @ center
+        if not (min(sides) > 1e-12 or max(sides) < -1e-12):
+            return None
         radius = EARTH_MILES * np.arctan2(np.linalg.norm(np.cross(a, center)), a @ center)
         if radius > MAX_RADIUS_MILES:
             return None
@@ -80,8 +87,8 @@ def triangles(sites):
         groups.add(tuple(codes.index(code) for code in METRO))
     points = {group: center for group in sorted(groups) if (center := point(group))}
     covered = {index for group in points for index in group}
-    # Skinny triangles at the state edge can have distant circumcenters.
-    # Give an uncovered airport its closest usable local triplet instead.
+    # Nearby alternatives can cover an airport whose triangulation misses the
+    # interior rule. Keep it unplotted if no local triplet surrounds a center.
     for index in sorted(set(range(len(codes))) - covered):
         if index in covered:
             continue
@@ -133,4 +140,4 @@ def prepare(data, catalog):
             })
         if plots:
             history.append({"hour": frame["hour"], "plots": plots})
-    return {"history": history, "checkedAt": data["checkedAt"]}
+    return {"history": history, "checkedAt": data["checkedAt"], "plotMethod": PLOT_METHOD}

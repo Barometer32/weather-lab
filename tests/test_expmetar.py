@@ -1,9 +1,9 @@
 from datetime import UTC, datetime, timedelta
-from math import asin, cos, radians, sin, sqrt
+from math import asin, atan2, cos, pi, radians, sin, sqrt
 from unittest.mock import patch
 
 from app import app, iso
-from expmetar import EARTH_MILES, METRO, overrides, prepare
+from expmetar import EARTH_MILES, METRO, overrides, prepare, triangles
 
 
 HOUR = datetime(2026, 11, 29, 0, tzinfo=UTC)
@@ -23,6 +23,17 @@ def distance(lat, lon, report):
     return 2 * EARTH_MILES * asin(sqrt(sin((a-c)/2)**2 + cos(a)*cos(c)*sin((b-d)/2)**2))
 
 
+def bearing(lat, lon, report):
+    a, b = map(radians, (lat, report["lat"]))
+    delta = radians(report["lon"] - lon)
+    return atan2(sin(delta) * cos(b), cos(a) * sin(b) - sin(a) * cos(b) * cos(delta))
+
+
+def test_rejects_nearby_airports_that_leave_the_center_outside():
+    sites = {"KAAA": (45.00, -94.20), "KBBB": (45.00, -94.00), "KCCC": (45.02, -94.10)}
+    assert triangles(sites) == []
+
+
 def test_uses_latest_official_reports_and_equidistant_centers():
     routine = [report("KFCM", 53, 1), report("KMSP", 53, 3, direction=20),
                report("KSTC", 56, 10), report("KRNH", 55, 11)]
@@ -37,7 +48,7 @@ def test_uses_latest_official_reports_and_equidistant_centers():
     sites = {code: coords for code, coords in CATALOG.items() if code != "KRNH"}
     result = prepare(data, sites)
     points = result["history"][0]["plots"]
-    assert {r["station"] for point in points for r in point["reports"]} == set(sites)
+    assert {r["station"] for point in points for r in point["reports"]} == set(sites) - {"KSTC"}
     metro = next(point for point in points if point["isMetro"])
     assert tuple(report["station"] for report in metro["reports"]) == METRO
     assert (metro["tempF"], metro["dewpointF"], metro["wind"]["speedMph"]) == (41, 32, 5)
@@ -45,8 +56,14 @@ def test_uses_latest_official_reports_and_equidistant_centers():
     for point in points:
         distances = [distance(point["lat"], point["lon"], row) for row in point["reports"]]
         assert max(distances) - min(distances) < 1e-7
+        bearings = sorted(bearing(point["lat"], point["lon"], row) for row in point["reports"])
+        gaps = [b - a for a, b in zip(bearings, bearings[1:] + [bearings[0] + 2 * pi])]
+        assert max(gaps) < pi
 
     with patch("app.prepared_hourly_snapshot", return_value=result):
         assert app.test_client().get("/api/expmetar").json == result
     with patch("app.prepared_hourly_snapshot", return_value=None):
+        assert app.test_client().get("/api/expmetar").status_code == 503
+    old_snapshot = {key: value for key, value in result.items() if key != "plotMethod"}
+    with patch("app.prepared_hourly_snapshot", return_value=old_snapshot):
         assert app.test_client().get("/api/expmetar").status_code == 503

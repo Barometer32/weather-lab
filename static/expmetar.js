@@ -93,7 +93,8 @@ window.WeatherExpmetar = (() => {
   }
 
   function adopt(next) {
-    if (!next.history?.length || next === data || (data && next.checkedAt < data.checkedAt)) return;
+    if (next.plotMethod !== "surrounding-triplets-v1" || !next.history?.length
+        || next === data || (data && next.checkedAt < data.checkedAt)) return;
     data = next;
     render();
   }

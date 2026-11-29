@@ -434,11 +434,11 @@ def forecast_api():
 
 @app.get("/api/expmetar")
 def expmetar_api():
-    from expmetar import SNAPSHOT_NAME
+    from expmetar import PLOT_METHOD, SNAPSHOT_NAME
 
     try:
         data = prepared_hourly_snapshot(SNAPSHOT_NAME)
-        if data is not None and data.get("history"):
+        if data is not None and data.get("plotMethod") == PLOT_METHOD and data.get("history"):
             return jsonify(data), 200, {"Cache-Control": "no-store"}
     except Exception:
         app.logger.exception("Prepared experimental METAR map unavailable")
