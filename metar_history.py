@@ -26,7 +26,7 @@ RESULT_LIMIT = 400
 STATIONS_URL = "https://aviationweather.gov/data/cache/stations.cache.json.gz"
 
 
-def station_catalog(download):
+def regional_station_ids(download):
     raw = download(STATIONS_URL)
     if raw.startswith(b"\x1f\x8b"):
         from io import BytesIO
@@ -34,11 +34,7 @@ def station_catalog(download):
             raw = stream.read(30_000_001)
     if len(raw) > 30_000_000:
         raise ValueError("NOAA station metadata exceeds expected size")
-    return json.loads(raw)
-
-
-def regional_station_ids(download):
-    catalog = station_catalog(download)
+    catalog = json.loads(raw)
     # Some reporting airports have an empty siteType list (e.g. K0D8), so do
     # not restrict discovery to metadata with an explicit METAR type flag.
     ids = {row["icaoId"] for row in catalog if row.get("icaoId")
@@ -50,15 +46,13 @@ def regional_station_ids(download):
 
 
 def fetch_history(download, now, *, limit=RESULT_LIMIT, pause=time.sleep, interval=0.7,
-                  workers=3, cache_dir=None, hours=13, include_excluded=False):
+                  workers=3, cache_dir=None, hours=13):
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
     from hashlib import sha256
     import threading
     from urllib.error import HTTPError, URLError
 
     station_ids = regional_station_ids(download)
-    if include_excluded:
-        station_ids = sorted(set(station_ids) | metar_clouds.EXCLUDED_STATIONS)
     end = now.replace(minute=0, second=0, microsecond=0)
     entries, requests = {}, 0
     last_request = None
@@ -108,7 +102,7 @@ def fetch_history(download, now, *, limit=RESULT_LIMIT, pause=time.sleep, interv
                 raise ValueError("NOAA archive is capped for one airport; refusing incomplete history")
             middle = len(ids)//2
             return [ids[:middle], ids[middle:]], []
-        return [], metar_clouds.parse_reports(xml, end, hours=13, include_excluded=include_excluded)
+        return [], metar_clouds.parse_reports(xml, end, hours=13)
 
     # Bbox responses can thin airports without reaching the documented cap.
     # Explicit station batches recover those reports and keep queries bounded.

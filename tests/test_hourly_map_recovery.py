@@ -21,7 +21,7 @@ def test_populated_current_hour_with_shutdown_gaps_is_repaired_after_catchup_dea
     assert metar.prepared_loop(store.data["live/metar-clouds.json"]) is None
     with patch("metar_history.fetch_history", return_value=archive(5)) as source:
         result = collector.collect_metar_clouds(store, HOUR + timedelta(minutes=25))
-    assert source.call_args.kwargs == {"hours": 5, "include_excluded": True}
+    assert source.call_args.kwargs == {"hours": 5}
     assert result["loopReady"]
     loop = store.data[metar.LOOP_KEY]
     assert len(loop["history"]) == 4

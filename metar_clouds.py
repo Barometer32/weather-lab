@@ -53,7 +53,7 @@ def value(text, low, high):
         return None
 
 
-def parse_reports(xml, now, hours=13, *, include_excluded=False):
+def parse_reports(xml, now, hours=13):
     if xml.startswith(b"\x1f\x8b"):
         with gzip.GzipFile(fileobj=BytesIO(xml)) as file:
             xml = file.read(30_000_001)
@@ -65,7 +65,7 @@ def parse_reports(xml, now, hours=13, *, include_excluded=False):
     entries = []
     for row in root.findall(".//METAR"):
         station = row.findtext("station_id", "")
-        if not included_station(station) and not (include_excluded and station in EXCLUDED_STATIONS):
+        if not included_station(station):
             continue
         lat, lon = value(row.findtext("latitude"), 40, 50), value(row.findtext("longitude"), -100, -85)
         if lat is None or lon is None:
@@ -273,7 +273,6 @@ def observation_reports(data):
 
 def collect(download, now, previous=None):
     """Refresh recent hours; repair a missing viewer window after an outage."""
-    from expmetar import overrides
     from metar_history import fetch_history
     previous = previous or {}
     target = now.replace(minute=0, second=0, microsecond=0)
@@ -291,7 +290,7 @@ def collect(download, now, previous=None):
         try:
             # One official bulk file is much faster than querying every airport
             # archive batch. Keep the existing routine-report and readiness rules.
-            rows = parse_reports(download(SOURCE_URL), now, include_excluded=True)
+            rows = parse_reports(download(SOURCE_URL), now)
             candidate = snapshot(retained+rows, target, iso(now))
             fresh = snapshot(rows, target, iso(now))
             if fresh["stations"] and candidate["history"][-1]["hour"] == iso(target) and ready_plot_frames(candidate["history"][-4:]):
@@ -301,14 +300,11 @@ def collect(download, now, previous=None):
             pass
     feed = "awc-bulk-cache" if data else "awc-hourly-archive"
     if data is None:
-        archive = fetch_history(download, now, hours=hours, include_excluded=True)
-        rows = archive["reports"]
-        data = snapshot(retained+rows, target, iso(now))
+        archive = fetch_history(download, now, hours=hours)
+        data = snapshot(retained+archive["reports"], target, iso(now))
     if not data["stations"]:
         raise ValueError("No routine METARs in the completed hour's :45–:59 window; previous data retained")
     data["observationReports"] = observation_reports(data)
-    data["experimentReports"] = overrides(
-        data["history"], previous.get("experimentReports", []) + rows, now)
     data["collectionMode"] = "official-hourly-archive"
     data["collectionFeed"] = feed
     data["hourlyTarget"] = iso(target)

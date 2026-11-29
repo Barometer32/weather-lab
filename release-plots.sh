@@ -60,4 +60,4 @@ python3 cleanup_weather_jobs.py --apply --only-job weather-live-rapmetar
 python3 cleanup_weather_jobs.py --apply --only-job weather-live-hourly
 python3 cleanup_weather_jobs.py --apply --only-job weather-live-current
 python3 cleanup_weather_jobs.py --apply --only-job weather-live-hrmetar
-printf 'Weather Lab is live at %s. CURRENT opens first, followed by EXPMETAR.\n' "$site"
+printf 'Weather Lab is live at %s. CURRENT opens first and NWS travel search is the last tab.\n' "$site"

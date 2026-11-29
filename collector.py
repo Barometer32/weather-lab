@@ -149,27 +149,6 @@ def collect_air_quality(store, now):
     return collect(store, now)
 
 
-def collect_hourly_products(store, now):
-    from expmetar import PLOT_METHOD, SNAPSHOT_KEY, prepare
-    from metar_history import station_catalog
-
-    result = collect_metar_clouds(store, now)
-    try:
-        data = store.read_json("live/metar-clouds.json")
-        previous = store.read_json(SNAPSHOT_KEY) or {}
-        if previous.get("checkedAt") != data["checkedAt"] or previous.get("plotMethod") != PLOT_METHOD:
-            catalog = weather.cached("metar-station-catalog", 86400, lambda: station_catalog(weather.download))
-            sites = {row["icaoId"]: (row["lat"], row["lon"]) for row in catalog
-                     if row.get("icaoId") and weather.valid_number(row.get("lat"), 40, 50)
-                     and weather.valid_number(row.get("lon"), -100, -85)}
-            experiment = prepare(data, sites)
-            if experiment["history"]:
-                store.write_json(SNAPSHOT_KEY, experiment)
-    except Exception:
-        app.logger.exception("Experimental METAR preparation failed; previous map retained")
-    return result
-
-
 def collect_forecast(store, now):
     from nws_forecast import current_periods, text_forecast_only, timestamp
     weather._cache.pop("nws-forecast", None)
@@ -199,7 +178,7 @@ def collect(kind):
             "satellite": collect_satellite,
             "forecast": collect_forecast,
             "air-quality": collect_air_quality,
-            "metar-clouds": collect_hourly_products}
+            "metar-clouds": collect_metar_clouds}
     if kind not in jobs:
         return jsonify(error="Unknown collection"), 404
     lock_kind = kind

@@ -3,7 +3,6 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
-from itertools import repeat
 from pathlib import Path
 import json
 import gzip
@@ -153,33 +152,27 @@ def average(values):
     return round(sum(values) / len(values), 1) if values else None
 
 
-def wind_mean(reports, *, speed_digits=1, weights=None):
-    speeds = []
+def wind_mean(reports, *, speed_digits=1):
+    speeds = [r["wspd"] for r in reports if valid_number(r.get("wspd"), 0, 200)]
     vectors = []
-    variable = False
-    for r, weight in zip(reports, repeat(1) if weights is None else weights):
-        if not weight:
-            continue
-        variable |= r.get("wdir") == "VRB"
+    for r in reports:
         speed, direction = r.get("wspd"), r.get("wdir")
         if not valid_number(speed, 0, 200):
             continue
-        weighted_speed = speed * weight
-        speeds.append((weighted_speed, weight))
         if speed == 0:
             vectors.append((0, 0))
         elif valid_number(direction, 0, 360):
             rad = math.radians(direction)
-            vectors.append((weighted_speed * math.sin(rad), weighted_speed * math.cos(rad)))
+            vectors.append((speed * math.sin(rad), speed * math.cos(rad)))
     # Mean speed is scalar; direction is speed-weighted circular, never arithmetic.
     direction = None
     if vectors:
         u, v = (sum(x[i] for x in vectors) for i in range(2))
         if math.hypot(u, v) > 0.01:
             direction = round(math.degrees(math.atan2(u, v)) % 360)
-    speed = sum(value for value, _ in speeds) / sum(weight for _, weight in speeds) if speeds else None
-    return {"speedMph": round(speed * 1.150779, speed_digits) if speed is not None else None,
-            "speedKnots": round(speed, 1) if speed is not None else None, "variable": variable,
+    return {"speedMph": round(sum(speeds) / len(speeds) * 1.150779, speed_digits) if speeds else None,
+            "speedKnots": round(sum(speeds) / len(speeds), 1) if speeds else None,
+            "variable": any(r.get("wdir") == "VRB" for r in reports),
             "direction": direction, "speedCount": len(speeds), "directionCount": len(vectors)}
 
 
@@ -439,17 +432,34 @@ def forecast_api():
         return jsonify(error="The NWS forecast is unavailable. Please try again shortly."), 502
 
 
-@app.get("/api/expmetar")
-def expmetar_api():
-    from expmetar import PLOT_METHOD, SNAPSHOT_NAME
+@app.get("/api/nws/places")
+def nws_places_api():
+    from nws_travel import search
 
+    query = request.args.get("q", "").strip()
+    if not 2 <= len(query) <= 80:
+        return jsonify(error="Enter a U.S. city and state or a five-digit ZIP code."), 400
     try:
-        data = prepared_hourly_snapshot(SNAPSHOT_NAME)
-        if data is not None and data.get("plotMethod") == PLOT_METHOD and data.get("history"):
-            return jsonify(data), 200, {"Cache-Control": "no-store"}
-    except Exception:
-        app.logger.exception("Prepared experimental METAR map unavailable")
-    return jsonify(error="The experimental METAR map is being prepared."), 503, {"Cache-Control": "no-store"}
+        return jsonify(places=search(query))
+    except (OSError, ValueError):
+        app.logger.exception("NWS place catalog unavailable")
+        return jsonify(error="Location search is temporarily unavailable."), 503
+
+
+@app.get("/api/nws/weather")
+def nws_weather_api():
+    from nws_travel import NoCoverage, weather
+
+    lat, lon = (request.args.get(key, type=float) for key in ("lat", "lon"))
+    if not valid_number(lat, -90, 90) or not valid_number(lon, -180, 180):
+        return jsonify(error="Valid latitude and longitude are required."), 400
+    try:
+        return jsonify(weather(lat, lon)), 200, {"Cache-Control": "no-store"}
+    except NoCoverage as error:
+        return jsonify(error=str(error)), 404
+    except (OSError, ValueError, KeyError):
+        app.logger.exception("NWS point data unavailable")
+        return jsonify(error="NWS data is temporarily unavailable for this location."), 503
 
 
 @app.get("/api/satellite/<product>")

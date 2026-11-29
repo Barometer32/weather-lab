@@ -34,7 +34,8 @@ const flush=()=>new Promise(r=>setImmediate(r));
  await warm.api.prime();for(let i=0;i<8;i++)await flush();
  assert.ok(warm.requests.includes('/api/observations')&&!warm.requests.includes('/api/observations/current'),'startup fetches the restored hourly summary');
  assert.ok(!warm.requests.includes('/api/observations/rtma'),'startup never fetches the retired RTMA trial');
- assert.ok(!warm.requests.includes('/api/expmetar'),'EXPMETAR loads when selected');
+ assert.ok(deleted.includes('/api/expmetar'),'retired experimental map cache is cleared');
+ assert.ok(!warm.requests.some(url=>url.startsWith('/api/nws/')),'travel weather is fetched only on demand');
  for(const url of ['/api/hrmetar','/api/hourly']){
   await assert.rejects(warm.api.read(url),/Unknown prepared/);
   assert.ok(!warm.requests.includes(url)&&deleted.includes(url),'retired data is cleared');

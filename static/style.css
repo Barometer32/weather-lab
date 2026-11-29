@@ -208,16 +208,16 @@ footer { max-width: 1280px; margin: 0 auto; padding: 20px 32px 30px; font-size: 
 
 /* The map and timeline share one full-screen surface on every device. */
 .map-area { position:relative; overflow:hidden; min-width:0; }
-:is(#radar-surface,#metar-surface,#expmetar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) { display:flex; flex-direction:column; width:100%; height:100vh; height:100dvh; min-height:0; border:0; border-radius:0; background:#fff; padding-top:env(safe-area-inset-top); padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right); }
-:is(#radar-surface,#metar-surface,#expmetar-surface,#clouds-surface,#satellite-surface).expanded { position:fixed; inset:0; z-index:3000; }
-:is(#radar-surface,#metar-surface,#expmetar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) > .map-area { flex:1 1 0; min-height:0; }
-:is(#radar-surface,#metar-surface,#expmetar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) > .map-area > .leaflet-container { height:100%; min-height:0; aspect-ratio:auto; }
-:is(#radar-surface,#metar-surface,#expmetar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) > .viewer-controls { flex:0 0 auto; padding-bottom:max(6px,env(safe-area-inset-bottom)); }
-:is(#radar-surface,#metar-surface,#expmetar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) .timeline-control { width:100%; }
+:is(#radar-surface,#metar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) { display:flex; flex-direction:column; width:100%; height:100vh; height:100dvh; min-height:0; border:0; border-radius:0; background:#fff; padding-top:env(safe-area-inset-top); padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right); }
+:is(#radar-surface,#metar-surface,#clouds-surface,#satellite-surface).expanded { position:fixed; inset:0; z-index:3000; }
+:is(#radar-surface,#metar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) > .map-area { flex:1 1 0; min-height:0; }
+:is(#radar-surface,#metar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) > .map-area > .leaflet-container { height:100%; min-height:0; aspect-ratio:auto; }
+:is(#radar-surface,#metar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) > .viewer-controls { flex:0 0 auto; padding-bottom:max(6px,env(safe-area-inset-bottom)); }
+:is(#radar-surface,#metar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) .timeline-control { width:100%; }
 body.map-expanded { overflow:hidden; overscroll-behavior:none; }
 @media(max-width:950px), (max-height:500px) {
-  :is(#radar-surface,#metar-surface,#expmetar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) > .viewer-controls { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"time actions" "timeline timeline"; column-gap:8px; }
-  :is(#radar-surface,#metar-surface,#expmetar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) .viewer-frame-time { font-size:11px; }
+  :is(#radar-surface,#metar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) > .viewer-controls { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"time actions" "timeline timeline"; column-gap:8px; }
+  :is(#radar-surface,#metar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) .viewer-frame-time { font-size:11px; }
 }
 
 /* Compact height numbers remain centered on the actual airport locations. */
@@ -279,7 +279,7 @@ h1 { font-size:23px; margin:2px 0 0; line-height:1.15; }
 .metar-view-controls { width:auto; flex-wrap:nowrap; justify-content:flex-end; gap:12px; }
 main > [role="tabpanel"] > .map-viewer { display:flex; flex-direction:column; flex:1 1 0; min-height:0; }
 .map-viewer > .map-area { flex:1 1 0; min-height:0; }
-.map-viewer > .map-area > :is(#map,#metar-map,#expmetar-map,#satellite-map) { width:100%; height:100%; min-height:0; aspect-ratio:auto; }
+.map-viewer > .map-area > :is(#map,#metar-map,#satellite-map) { width:100%; height:100%; min-height:0; aspect-ratio:auto; }
 .map-viewer > .viewer-controls { flex:0 0 auto; }
 .viewer-controls { grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto; grid-template-areas:"time timeline actions"; padding:5px 10px; gap:4px 12px; }
 .viewer-controls .timeline-control { width:100%; }
@@ -356,9 +356,9 @@ body.map-focus :is(#metar,#clouds) .eyebrow { display:none; }
 #metar-history[hidden]{display:none!important}
 
 @media(max-width:600px){
-  :is(#metar-surface,#expmetar-surface,#radar-surface) > .viewer-controls{grid-template-columns:1fr;grid-template-areas:"time" "actions" "timeline";gap:2px;}
-  :is(#metar-surface,#expmetar-surface,#radar-surface) .viewer-actions{justify-self:center;}
-  :is(#metar-surface,#expmetar-surface,#radar-surface) .viewer-frame-time{justify-self:center;}
+  :is(#metar-surface,#radar-surface) > .viewer-controls{grid-template-columns:1fr;grid-template-areas:"time" "actions" "timeline";gap:2px;}
+  :is(#metar-surface,#radar-surface) .viewer-actions{justify-self:center;}
+  :is(#metar-surface,#radar-surface) .viewer-frame-time{justify-self:center;}
 }
 
 #radar-map-area { position:relative; }
@@ -366,24 +366,24 @@ body.map-focus :is(#metar,#clouds) .eyebrow { display:none; }
 /* Compact phone toolbars leave more of the viewport for the map. */
 @media (max-width:600px), (max-width:950px) and (max-height:500px) and (pointer:coarse) {
   :is(#fullscreen,#metar-fullscreen,#satellite-fullscreen) { display:none!important; }
-  :is(#metar-surface,#expmetar-surface,#radar-surface,#satellite-surface) > .viewer-controls {
+  :is(#metar-surface,#radar-surface,#satellite-surface) > .viewer-controls {
     grid-template-columns:minmax(0,1fr) auto;
     grid-template-areas:"time actions" "timeline timeline";
     padding:3px 7px;
     gap:0 8px;
   }
-  :is(#metar-surface,#expmetar-surface,#radar-surface,#satellite-surface) .viewer-frame-time {
+  :is(#metar-surface,#radar-surface,#satellite-surface) .viewer-frame-time {
     justify-self:start;
     text-align:left;
   }
-  :is(#metar-surface,#expmetar-surface,#radar-surface,#satellite-surface) .viewer-actions {
+  :is(#metar-surface,#radar-surface,#satellite-surface) .viewer-actions {
     justify-self:end;
     gap:5px;
   }
   .airq-controls { grid-template-columns:1fr; grid-template-areas:"time" "timeline"; gap:0; }
   .viewer-controls .timeline-control,
   .airq-controls .timeline-control,
-  :is(#radar-surface,#metar-surface,#expmetar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) .timeline-control {
+  :is(#radar-surface,#metar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) .timeline-control {
     width:70vw; max-width:100%; justify-self:center; align-self:center;
   }
   .viewer-actions button { min-height:32px; padding:4px 7px; font-size:11px; }
@@ -404,7 +404,32 @@ body.map-focus :is(#metar,#clouds) .eyebrow { display:none; }
 .observations-table table { width:100%;font-size:14px;white-space:nowrap; }.observations-table td,.observations-table th { padding:12px 14px; }
 @media(max-width:650px) { .observations-readings { grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"temperature wind" "dewpoint sun";gap:10px;margin-top:16px; }.observations-reading { min-height:116px;padding:16px 8px; }.observations-reading p { font-size:29px;margin-top:17px; }.observations-table table { font-size:12px; }.observations-table td,.observations-table th { padding:10px 6px; } }
 
-#expmetar-map { width:100%; height:100%; min-height:0; background:white; }
-.expmetar-dot { display:block; margin:5px; width:6px; height:6px; border:1px solid white; border-radius:50%; background:#53665a; }
-.expmetar-metro .mesonet-dot { fill:#15864c; r:3px; }
-.expmetar-popup p { margin:4px 0; }
+#nws { overflow-y:auto; }
+.nws-content { width:100%; max-width:1040px; margin:0 auto; padding:6px 0 20px; }
+.nws-search { margin:18px 0 10px; max-width:520px; }
+.nws-search label { display:block; margin-bottom:6px; font-size:.9rem; font-weight:600; }
+.nws-search > div { display:flex; gap:8px; }
+.nws-search input { font:inherit; min-width:0; width:100%; border:1px solid var(--border); border-radius:6px; padding:8px 12px; background:#fff; }
+#nws-status { color:var(--muted); margin:8px 0; }
+.nws-matches { display:flex; flex-wrap:wrap; gap:6px; padding:0; list-style:none; }
+.nws-result-heading { display:flex; gap:12px; align-items:center; justify-content:space-between; margin:16px 0 10px; }
+.nws-summary { display:grid; grid-template-columns:3fr 2fr; gap:12px; }
+.nws-card { min-width:0; border:1px solid var(--border); border-radius:9px; padding:14px; margin-bottom:12px; }
+.nws-card h3 { margin:0 0 10px; font-size:1rem; }
+.nws-card p { margin:6px 0; }
+.nws-reading { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 12px; }
+.nws-reading strong { font-size:2.3rem; }
+.nws-station { color:var(--muted); font-size:.875rem; }
+.nws-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(106px,1fr)); gap:8px 12px; margin:12px 0 0; }
+.nws-metrics dt { color:var(--muted); font-size:.875rem; }
+.nws-metrics dd { margin:2px 0 0; font-weight:600; }
+.nws-hour-strip { display:flex; overflow-x:auto; padding-bottom:5px; }
+.nws-hour { flex:0 0 125px; border-left:1px solid var(--border); padding:4px 10px; font-size:.875rem; }
+.nws-hour:first-child { border-left:0; padding-left:0; }
+.nws-hour b { display:block; margin:3px 0; font-size:1.2rem; }
+.nws-outlook-item, .nws-alert { border-top:1px solid var(--border); padding:8px 0; }
+.nws-alert summary { color:#843c12; }
+.nws-alert p { white-space:pre-line; }
+.nws-outlook-item summary, .nws-alert summary { cursor:pointer; line-height:1.45; }
+.nws-links { display:flex; flex-wrap:wrap; gap:8px 16px; font-size:.9rem; }
+@media (max-width:650px) { .nws-summary { display:block; } }

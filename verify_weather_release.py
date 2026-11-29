@@ -1,6 +1,6 @@
 """Verify prepared weather products and the Upper Midwest maps."""
 import argparse
-from datetime import datetime, timedelta
+from datetime import datetime
 import json
 import re
 import time
@@ -41,7 +41,7 @@ def check_layout(base):
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
     assert '/static/metar-model.js?v=cloud-strict-spacing-v1' in html
-    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["observations", "expmetar", "clouds", "radar", "satellite", "forecast", "air-quality"]
+    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["observations", "clouds", "radar", "satellite", "forecast", "air-quality", "nws"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
     assert 'rapmet' not in html.lower()
@@ -53,25 +53,25 @@ def check_layout(base):
     assert '/static/metar-views.js?v=clouds-only-v1' in html
     assert '/static/observations.js?v=observations-v1' in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=expmetar-v1' in html
+    assert '/static/prepared-data.js?v=nws-v1' in html
     assert '/static/sun-angle.js?v=expmetar-v1' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html and 'id="observations-sun"' in html
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "dcphase", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=expmetar-v1' in html
-    assert '/static/style.css?v=expmetar-v1' in html
+    assert '/static/app.js?v=nws-v1' in html
+    assert '/static/style.css?v=nws-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert 'aria-controls="observations">CURRENT</button>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
-    assert '<section id="expmetar" role="tabpanel" aria-labelledby="tab-expmetar" hidden>' in html
-    assert 'id="expmetar-map"' in html and 'id="expmetar-timeline"' in html
-    assert '/static/expmetar.js?v=expmetar-v3' in html
+    assert 'id="tab-expmetar"' not in html
+    assert '<section id="nws" role="tabpanel" aria-labelledby="tab-nws" hidden>' in html
+    assert 'id="nws-search"' in html and '/static/nws-travel.js?v=nws-v1' in html
     assert 'id="forecast-hourly"' not in html and 'forecast-switch' not in html
     assert 'tempest' not in html.lower()
-    print("Verified CURRENT opens first and EXPMETAR is the second tab.")
+    print("Verified CURRENT opens first and NWS travel search is the last tab.")
 
 
 def check_hourly(base):
@@ -105,7 +105,7 @@ def check_observations(base):
 
 def check_removed(base):
     for path in ("/api/current", "/static/metar-plots.js", "/static/avgmetar.js", "/api/tempest", "/static/tempest-views.js", "/api/airport-observations", "/static/airport-observations.js", "/api/rapmet", "/static/rapmet-views.js", "/static/rapmet-stations.json", "/api/satellite/02", "/api/prepared/satellite/02/20261114230000.jpg", "/api/conditions", "/static/conditions-model.js", "/static/conditions-views.js", "/api/rtmetar", "/api/mesonet", "/static/mesonet-views.js", "/api/observations/current", "/api/observations/rtma", "/static/current-observations.js", "/static/rtma-observations.js",
-                 "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/lamp-hourly.js", "/static/hrmetar.js"):
+                 "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/lamp-hourly.js", "/static/hrmetar.js", "/api/expmetar", "/static/expmetar.js"):
         try:
             read(base, path)
         except HTTPError as error:
@@ -115,35 +115,11 @@ def check_removed(base):
     print("Verified retired observation endpoints and page script are removed.")
 
 
-def check_expmetar(base):
-    from expmetar import HENNEPIN_FIPS, METRO, PLOT_METHOD, county_centers
-
-    data = json.loads(read(base, "/api/expmetar"))
-    assert data.get("plotMethod") == PLOT_METHOD
-    frames = data["history"]
-    assert data.get("checkedAt") and not data.get("stale"), "EXPMETAR is waiting on the hourly collector"
-    assert 0 < len(frames) <= 4 and all(frame["plots"] for frame in frames)
-    counties = {county["fips"]: county for county in county_centers()}
-    for frame in frames:
-        hour = datetime.fromisoformat(frame["hour"])
-        ids = {point["countyId"] for point in frame["plots"]}
-        assert len(ids) == len(frame["plots"]) and set(counties) - ids <= {HENNEPIN_FIPS}
-        for point in frame["plots"]:
-            reports = point["reports"]
-            assert len({report["station"] for report in reports}) == len(reports) == 3
-            assert isinstance(point["tempF"], int) and isinstance(point["dewpointF"], int)
-            assert abs(sum(report["weight"] for report in reports) - 1) < 1e-8
-            if point["countyId"] == HENNEPIN_FIPS:
-                assert point["isMetro"] and tuple(report["station"] for report in reports) == METRO
-                assert all(report["weight"] == 1 / 3 for report in reports)
-            else:
-                center = counties[point["countyId"]]
-                assert (point["lat"], point["lon"]) == (center["lat"], center["lon"])
-                assert reports == sorted(reports, key=lambda report: report["distanceMiles"])
-            for report in reports:
-                observed = datetime.fromisoformat(report["time"])
-                assert hour - timedelta(minutes=20) <= observed < hour
-    print(f"Verified EXPMETAR: {len(frames[-1]['plots'])} county averages for {frames[-1]['hour']}.")
+def check_nws(base):
+    hits = json.loads(read(base, "/api/nws/places?q=Mankato%2C%20MN"))["places"]
+    assert len(hits) == 1 and hits[0]["label"] == "Mankato, MN"
+    assert 44 < hits[0]["lat"] < 45 and -95 < hits[0]["lon"] < -93
+    print("Verified NWS city search resolves Mankato, MN.")
 
 
 def check_products(base):
@@ -185,7 +161,7 @@ if __name__ == "__main__":
     if not args.layout_only:
         check_hourly(args.url)
         check_observations(args.url)
-        check_expmetar(args.url)
+        check_nws(args.url)
         check_removed(args.url)
         if args.all_products:
             check_products(args.url)
