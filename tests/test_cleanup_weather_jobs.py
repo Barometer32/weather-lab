@@ -18,12 +18,12 @@ def required():
 
 
 def test_cleanup_removes_only_verified_owned_obsolete_jobs_and_keeps_required():
-    rows=required()+[job('weather-live-nbm','nbm',state='PAUSED'),job('weather-live-mn-asos-audit','mn-asos-audit'),
+    rows=required()+[job('weather-live-nbs-trial','nbm',state='PAUSED'),job('weather-live-mn-asos-audit','mn-asos-audit'),
                      job('weather-live-duplicate','current-hourly'),job('other-project-task')]
     foreign=job('weather-live-foreign');foreign['httpTarget']['uri']='https://other.example/collect/retired';rows.append(foreign)
     before=deepcopy(rows)
     remove,leave=cleanup.plan(rows,COLLECTOR)
-    assert {r['name'].split('/')[-1] for r in remove}=={'weather-live-nbm','weather-live-mn-asos-audit','weather-live-duplicate'}
+    assert {r['name'].split('/')[-1] for r in remove}=={'weather-live-nbs-trial','weather-live-mn-asos-audit','weather-live-duplicate'}
     assert len(leave)==2 and rows==before
 
 
@@ -38,19 +38,19 @@ def test_cleanup_stops_if_a_required_job_is_not_verified(fault):
 
 
 def test_apply_checks_twice_and_never_deletes_or_updates_required_jobs():
-    rows=required()+[job('weather-live-nbm','nbm')];calls=[]
+    rows=required()+[job('weather-live-nbs-trial','nbm')];calls=[]
     def cloud(*args,**kwargs):
         calls.append(args)
         if args[:3]==('scheduler','jobs','delete'):rows[:]=[r for r in rows if r['name']!=args[3]]
     with patch.object(cleanup,'service',side_effect=[COLLECTOR,'https://weather.example']),patch.object(cleanup,'check_hourly'),patch.object(cleanup,'jobs',side_effect=lambda:deepcopy(rows)),patch.object(cleanup,'gcloud',side_effect=cloud):
         cleanup.cleanup(True)
-    assert len(calls)==1 and calls[0][3]==cleanup.PARENT+'weather-live-nbm'
+    assert len(calls)==1 and calls[0][3]==cleanup.PARENT+'weather-live-nbs-trial'
     assert len(rows)==len(cleanup.REQUIRED)
 
 
 def test_targeted_cleanup_retires_rapmetar_without_deleting_other_jobs():
     rapid = job('weather-live-rapmetar', 'rapmetar')
-    other = job('weather-live-nbm', 'nbm')
+    other = job('weather-live-nbs-trial', 'nbm')
     rows = required() + [rapid, other]
 
     def delete(*args, **kwargs):
@@ -65,7 +65,7 @@ def test_targeted_cleanup_retires_rapmetar_without_deleting_other_jobs():
 
 
 def test_cleanup_preview_never_mutates_and_changed_candidate_stops_apply():
-    rows=required()+[job('weather-live-nbm')]
+    rows=required()+[job('weather-live-nbs-trial')]
     changed=deepcopy(rows);changed[-1]['schedule']='* * * * *'
     with patch.object(cleanup,'service',side_effect=[COLLECTOR,'https://weather.example']),patch.object(cleanup,'check_hourly'),patch.object(cleanup,'jobs',return_value=rows),patch.object(cleanup,'gcloud') as cloud:
         cleanup.cleanup(False);cloud.assert_not_called()

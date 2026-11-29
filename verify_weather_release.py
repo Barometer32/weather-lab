@@ -41,7 +41,7 @@ def check_layout(base):
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
     assert '/static/metar-model.js?v=cloud-strict-spacing-v1' in html
-    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["observations", "clouds", "radar", "satellite", "forecast", "air-quality"]
+    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["observations", "clouds", "radar", "satellite", "forecast", "air-quality", "nbm"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
     assert 'rapmet' not in html.lower()
@@ -60,18 +60,20 @@ def check_layout(base):
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "dcphase", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=travel-removed-v1' in html
-    assert '/static/style.css?v=travel-removed-v1' in html
+    assert '/static/app.js?v=nbm-v1' in html
+    assert '/static/style.css?v=nbm-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert 'aria-controls="observations">CURRENT</button>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
     assert 'id="tab-expmetar"' not in html
-    assert 'id="tab-nws"' not in html and 'id="tab-nbm"' not in html
+    assert 'id="tab-nws"' not in html
+    assert 'id="tab-nbm"' in html and '/static/nbm.js?v=nbm-v1' in html
+    assert 'id="nbm-hours"' in html and 'id="nbm-outlook"' in html
     assert "nws-travel.js" not in html
     assert 'id="forecast-hourly"' not in html and 'forecast-switch' not in html
     assert 'tempest' not in html.lower()
-    print("Verified CURRENT opens first and AIR Q is the last tab.")
+    print("Verified CURRENT opens first and NBM is the last tab.")
 
 
 def check_hourly(base):
@@ -123,7 +125,8 @@ def check_products(base):
                 ("SATELLITE dcphase", "/api/satellite/dcphase", "frames"),
                 ("SATELLITE ntmicro", "/api/satellite/ntmicro", "frames"),
                 ("FORECAST", "/api/forecast", "periods"),
-                ("AIR Q", "/api/air-quality", "frames")]
+                ("AIR Q", "/api/air-quality", "frames"),
+                ("NBM", "/api/nbm", "hourly")]
     for name, path, items in products:
         data = json.loads(read(base, path))
         assert data.get("checkedAt") and data.get("stale") is False, f"{name}: background data is stale"
@@ -132,6 +135,10 @@ def check_products(base):
             assert data.get("product") == data.get("defaultProduct") == "truecolor" and len(data["frames"]) == 24, "Default True Color loop is still preparing"
         if path == "/api/forecast":
             assert "lamp" not in data and "hourly" not in data, "Expected the text forecast only"
+        if path == "/api/nbm":
+            assert data.get("stations") == ["KMSP", "KFCM", "KMIC"]
+            assert data.get("cycle") and 22 <= len(data["hourly"]) <= 24
+            assert len(data.get("outlook", [])) == 14
         if path == "/api/air-quality":
             assert "pendingHour" not in data
             assert all(f["time"] == f["sourceTime"] and f.get("sourceProduct") != "airnow-combined-kml"
