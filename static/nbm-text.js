@@ -36,7 +36,8 @@ window.WeatherNbm = (() => {
     for (const row of data.hourly) {
       const line = add(table, "tr");
       add(line, "th", hourTime.format(new Date(row.time))).scope = "row";
-      const amount = Number.isFinite(row.amount) ? row.amount.toFixed(2) + " in" : "—";
+      const amount = !Number.isFinite(row.amount) ? "—" :
+        row.amount > 0 && row.amount < .01 ? "<0.01 in" : row.amount.toFixed(2) + " in";
       for (const value of [unit(row.temp, "°F"), unit(row.dew, "°F"), wind(row), unit(row.sky, "%")]) {
         add(line, "td", value);
       }

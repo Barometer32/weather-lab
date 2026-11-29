@@ -1,4 +1,4 @@
-"""Operational NBH and NBE text guidance for Flying Cloud Airport."""
+"""Operational NBM text guidance blended across three Twin Cities airports."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from math import floor
@@ -8,13 +8,13 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
-STATION = "KFCM"
+STATIONS = ("KFCM", "KMIC", "KMSP")
 KINDS = ("NBH", "NBE")
 BUCKET = "https://noaa-nbm-grib2-pds.s3.amazonaws.com/"
-SNAPSHOT = "nbm-text"
+SNAPSHOT = "nbm-text-blend-v1"
 KEY = f"live/{SNAPSHOT}.json"
 ONE_HOUR = timedelta(hours=1)
-HEADER = re.compile(rb"^\s*KFCM\s+NBM\s+(?:V[\d.]+\s+)?(NBH|NBE) GUIDANCE\s+(\d\d/\d\d/\d{4})\s+(\d{4}) UTC")
+HEADER = re.compile(rb"^\s*(KFCM|KMIC|KMSP)\s+NBM\s+(?:V[\d.]+\s+)?(NBH|NBE) GUIDANCE\s+(\d\d/\d\d/\d{4})\s+(\d{4}) UTC")
 WINDOW = 128 * 1024
 
 
@@ -41,26 +41,33 @@ def available(cycle):
     return all(file_key(cycle, kind) in keys for kind in KINDS)
 
 
-def read_card(lines, cycle, kind, offset=0):
-    """Extract a complete station card and its offset for the next run."""
-    body = None
+def read_cards(lines, cycle, kind, *, stations=STATIONS, offset=0):
+    """Extract complete cards and their offsets for the next run."""
+    expected = set(stations)
+    cards, positions = {}, {}
+    station = None
     for line in lines:
         position = offset
         offset += len(line)
-        if body is not None:
-            if not line.strip():
-                return body, header_at
-            body.append(line.decode("ascii").rstrip("\r\n"))
-            continue
-        if line.lstrip()[:4] != STATION.encode():
+        if station is not None:
+            if line.strip():
+                body.append(line.decode("ascii").rstrip("\r\n"))
+                continue
+            cards[station], positions[station] = body, header_at
+            if cards.keys() == expected:
+                return cards, positions
+            station = None
+        if line.lstrip()[:4] not in (b"KFCM", b"KMIC", b"KMSP"):
             continue
         header = HEADER.match(line)
-        if not header or header[1].decode() != kind:
+        if not header or header[1].decode() not in expected or header[2].decode() != kind:
             continue
-        published = datetime.strptime((header[2] + b" " + header[3]).decode(), "%m/%d/%Y %H%M")
+        published = datetime.strptime((header[3] + b" " + header[4]).decode(), "%m/%d/%Y %H%M")
         if published.replace(tzinfo=timezone.utc) == cycle:
+            station = header[1].decode()
             body, header_at = [], position
-    raise ValueError(f"Complete {kind} card for {STATION} unavailable")
+    missing = ", ".join(sorted(expected - cards.keys()))
+    raise ValueError(f"Complete {kind} cards unavailable for {missing}")
 
 
 def value(cell):
@@ -97,23 +104,29 @@ def parse_card(lines, cycle, kind):
     return rows
 
 
-def fetch_bulletin(cycle, kind, hint):
+def fetch_bulletin(cycle, kind, hints):
     path = file_key(cycle, kind)
-    if isinstance(hint, int):
-        start = max(0, hint - WINDOW)
+    if all(isinstance(hints.get(station), int) for station in STATIONS):
+        cards, positions = {}, {}
         try:
-            with open_source(path, {"Range": f"bytes={start}-{hint + WINDOW}"}) as response:
-                if response.status == 206:
-                    body, offset = read_card(response, cycle, kind, start)
-                    return parse_card(body, cycle, kind), offset
+            for station in STATIONS:
+                hint = hints[station]
+                start = max(0, hint - WINDOW)
+                with open_source(path, {"Range": f"bytes={start}-{hint + WINDOW}"}) as response:
+                    if response.status != 206:
+                        raise ValueError("Station offsets unavailable")
+                    found, offsets = read_cards(response, cycle, kind, stations=(station,), offset=start)
+                    cards[station] = parse_card(found[station], cycle, kind)
+                    positions.update(offsets)
+            return cards, positions
         except ValueError:
             pass  # NOAA can reorder stations between cycles.
         except HTTPError as error:
             if error.code != 416:
                 raise
     with open_source(path) as response:
-        body, offset = read_card(response, cycle, kind)
-    return parse_card(body, cycle, kind), offset
+        cards, offsets = read_cards(response, cycle, kind)
+    return {station: parse_card(card, cycle, kind) for station, card in cards.items()}, offsets
 
 
 def rounded(values):
@@ -125,25 +138,45 @@ def bounded(row, field, low, high):
     return item if item is not None and low <= item <= high else None
 
 
-def scaled(row, field, low, high, factor):
-    item = bounded(row, field, low, high)
-    return item * factor if item is not None else None
+def blend_conditions(rows, kind):
+    from app import wind_mean
 
+    def average(field, low, high, scale=1, *, require_all=True):
+        values = [bounded(row, field, low, high) for row in rows]
+        valid = [value for value in values if value is not None]
+        if require_all and len(valid) != len(STATIONS):
+            return None
+        return rounded([value * scale for value in valid])
 
-def conditions(row, kind):
-    data = {"temp": bounded(row, "TMP", -95, 160), "sky": bounded(row, "SKY", 0, 100),
-            "speed": scaled(row, "WSP", 0, 200, 1.150779),
-            "direction": scaled(row, "WDR", 1, 36, 10),
-            "gust": scaled(row, "GST", 0, 200, 1.150779)}
-    for field in ("speed", "gust"):
-        if data[field] is not None:
-            data[field] = floor(data[field] + .5)
+    reports = []
+    for row in rows:
+        direction = bounded(row, "WDR", 1, 36)
+        reports.append({"wspd": bounded(row, "WSP", 0, 200),
+                        "wdir": direction * 10 if direction is not None else None})
+    wind = (wind_mean(reports, speed_digits=6) if all(report["wspd"] is not None for report in reports)
+            else {"speedMph": None, "direction": None})
+    speed = wind["speedMph"]
+    data = {"temp": average("TMP", -95, 160), "sky": average("SKY", 0, 100),
+            "speed": floor(speed + .5) if speed is not None else None,
+            "direction": wind["direction"], "gust": average("GST", 0, 200, 1.150779)}
     if kind == "NBE":
-        return {**data, "extreme": bounded(row, "TXN", -95, 160), "precip": bounded(row, "P12", 0, 100)}
-    return {**data, "dew": bounded(row, "DPT", -95, 120), "precip": bounded(row, "P01", 0, 100),
-            "amount": scaled(row, "Q01", 0, 998, .01), "solar": scaled(row, "SOL", 0, 200, 10),
-            "base": scaled(row, "LCB", 0, 700, 100), "ceiling": scaled(row, "CIG", 0, 700, 100),
-            "noCeiling": row.get("CIG") == -88}
+        return {**data, "extreme": average("TXN", -95, 160), "precip": average("P12", 0, 100)}
+
+    amounts = [bounded(row, "Q01", 0, 998) for row in rows]
+    amount = sum(amounts) / (100 * len(STATIONS)) if all(value is not None for value in amounts) else None
+    return {**data, "dew": average("DPT", -95, 120), "precip": average("P01", 0, 100), "amount": amount,
+            "solar": average("SOL", 0, 200, 10),
+            "base": average("LCB", 0, 700, 100, require_all=False),
+            "ceiling": average("CIG", 0, 700, 100, require_all=False),
+            "noCeiling": all(row.get("CIG") == -88 for row in rows)}
+
+
+def blend_bulletin(cards, kind):
+    valid = sorted(set.intersection(*(set(cards[station]) for station in STATIONS)))
+    if len(valid) < (25 if kind == "NBH" else 14):
+        raise ValueError(f"Incomplete shared {kind} times for the three airports")
+    return {stamp: blend_conditions([cards[station][stamp] for station in STATIONS], kind)
+            for stamp in valid}
 
 
 def forward_hours(rows):
@@ -168,20 +201,20 @@ def collect(store, now):
             continue
         hints = previous.get("offsets", {})
         with ThreadPoolExecutor(max_workers=2) as pool:
-            hourly, extended = pool.map(lambda kind: fetch_bulletin(candidate, kind, hints.get(kind)), KINDS)
-        hours = forward_hours({stamp: conditions(row, "NBH") for stamp, row in hourly[0].items()})
+            hourly, extended = pool.map(lambda kind: fetch_bulletin(candidate, kind, hints.get(kind, {})), KINDS)
+        hours = forward_hours(blend_bulletin(hourly[0], "NBH"))
         # Preserve the overlapping current-hour forecast when CURRENT is still
         # awaiting the latest observation and the new bulletin starts at lead 1.
         preceding = {stamp: row for stamp, row in previous.get("hours", {}).items()
                      if iso(candidate) <= stamp < min(hours)}
-        result = {"station": STATION, "checkedAt": iso(now), "cycle": iso(candidate),
+        result = {"stations": list(STATIONS), "checkedAt": iso(now), "cycle": iso(candidate),
                   "hours": {**preceding, **hours},
-                  "extended": {stamp: conditions(row, "NBE") for stamp, row in extended[0].items()},
+                  "extended": blend_bulletin(extended[0], "NBE"),
                   "offsets": {"NBH": hourly[1], "NBE": extended[1]}}
         latest = store.read_json(KEY) or {}
         if latest.get("cycle", "") <= result["cycle"]:
             store.write_json(KEY, result)
-        return {"cycle": max(latest.get("cycle", ""), result["cycle"]), "station": STATION}
+        return {"cycle": max(latest.get("cycle", ""), result["cycle"]), "stations": list(STATIONS)}
     return {"cycle": previous.get("cycle"), "status": "waiting for a newer station bulletin"}
 
 

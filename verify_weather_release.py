@@ -60,9 +60,9 @@ def check_layout(base):
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "dcphase", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=nbm-text-v1' in html
-    assert '/static/style.css?v=nbm-text-v1' in html
-    assert '/static/nbm-text.js?v=nbm-text-v1' in html
+    assert '/static/app.js?v=nbm-three-station-v1' in html
+    assert '/static/style.css?v=nbm-three-station-v1' in html
+    assert '/static/nbm-text.js?v=nbm-three-station-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert 'aria-controls="observations">CURRENT</button>' in html
@@ -123,14 +123,16 @@ def check_nbm(base):
     except HTTPError as error:
         if error.code != 503:
             raise
-        raise AssertionError("Waiting for the Flying Cloud NBM text bulletins.") from None
-    assert data.get("station") == "KFCM" and data.get("stale") is False
+        raise AssertionError("Waiting for the three-airport NBM text bulletins.") from None
+    assert data.get("stations") == ["KFCM", "KMIC", "KMSP"] and data.get("stale") is False
     rows = data.get("hourly", [])
     assert 20 <= len(rows) <= 24
-    assert all(0 <= row["precip"] <= 100 and row["amount"] >= 0 for row in rows[:-1])
+    for field, upper in (("precip", 100), ("amount", 9.98)):
+        published = [row[field] for row in rows if row[field] is not None]
+        assert published and all(0 <= value <= upper for value in published)
     assert all(a["endTime"] == b["time"] for a, b in zip(rows, rows[1:]))
-    assert 13 <= len(data.get("outlook", [])) <= 14, "Flying Cloud NBM seven-day outlook is incomplete."
-    print(f"Verified Flying Cloud NBM text: {len(rows)} hourly rows and seven-day outlook.")
+    assert 13 <= len(data.get("outlook", [])) <= 14, "three-airport NBM seven-day outlook is incomplete."
+    print(f"Verified three-airport NBM text: {len(rows)} hourly rows and seven-day outlook.")
 
 
 def check_products(base):

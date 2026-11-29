@@ -434,12 +434,12 @@ def forecast_api():
 
 @app.get("/api/nbm")
 def nbm_api():
-    from nbm_text import SNAPSHOT, STATION, hourly_rows, narrative
+    from nbm_text import SNAPSHOT, STATIONS, hourly_rows, narrative
 
     now = utcnow()
     try:
         data = prepared_snapshot(SNAPSHOT, 3 * 3600)
-        if data and data.get("station") == STATION:
+        if data and data.get("stations") == list(STATIONS):
             try:
                 reports = prepared_snapshot("metar-clouds", 3600)
             except ValueError:
@@ -450,7 +450,7 @@ def nbm_api():
             if not rows:
                 return jsonify(error="The Hopkins NBM forecast is waiting for a newer run."), 503, {"Cache-Control": "no-store"}
             return jsonify(cycle=data["cycle"], checkedAt=data["checkedAt"], stale=data["stale"],
-                           station=STATION, hourly=rows,
+                           stations=list(STATIONS), hourly=rows,
                            outlook=narrative(data["hours"], data["extended"], now)), 200, {"Cache-Control": "no-store"}
     except Exception:
         app.logger.exception("Prepared Hopkins NBM forecast unavailable")
