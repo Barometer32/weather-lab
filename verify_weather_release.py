@@ -68,7 +68,7 @@ def check_layout(base):
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
     assert '<section id="expmetar" role="tabpanel" aria-labelledby="tab-expmetar" hidden>' in html
     assert 'id="expmetar-map"' in html and 'id="expmetar-timeline"' in html
-    assert '/static/expmetar.js?v=expmetar-v2' in html
+    assert '/static/expmetar.js?v=expmetar-v3' in html
     assert 'id="forecast-hourly"' not in html and 'forecast-switch' not in html
     assert 'tempest' not in html.lower()
     print("Verified CURRENT opens first and EXPMETAR is the second tab.")
@@ -116,21 +116,34 @@ def check_removed(base):
 
 
 def check_expmetar(base):
+    from expmetar import HENNEPIN_FIPS, METRO, PLOT_METHOD, county_centers
+
     data = json.loads(read(base, "/api/expmetar"))
-    assert data.get("plotMethod") == "surrounding-triplets-v1"
+    assert data.get("plotMethod") == PLOT_METHOD
     frames = data["history"]
     assert data.get("checkedAt") and not data.get("stale"), "EXPMETAR is waiting on the hourly collector"
     assert 0 < len(frames) <= 4 and all(frame["plots"] for frame in frames)
+    counties = {county["fips"]: county for county in county_centers()}
     for frame in frames:
         hour = datetime.fromisoformat(frame["hour"])
+        ids = {point["countyId"] for point in frame["plots"]}
+        assert len(ids) == len(frame["plots"]) and set(counties) - ids <= {HENNEPIN_FIPS}
         for point in frame["plots"]:
             reports = point["reports"]
             assert len({report["station"] for report in reports}) == len(reports) == 3
             assert isinstance(point["tempF"], int) and isinstance(point["dewpointF"], int)
+            assert abs(sum(report["weight"] for report in reports) - 1) < 1e-8
+            if point["countyId"] == HENNEPIN_FIPS:
+                assert point["isMetro"] and tuple(report["station"] for report in reports) == METRO
+                assert all(report["weight"] == 1 / 3 for report in reports)
+            else:
+                center = counties[point["countyId"]]
+                assert (point["lat"], point["lon"]) == (center["lat"], center["lon"])
+                assert reports == sorted(reports, key=lambda report: report["distanceMiles"])
             for report in reports:
                 observed = datetime.fromisoformat(report["time"])
                 assert hour - timedelta(minutes=20) <= observed < hour
-    print(f"Verified EXPMETAR: {len(frames[-1]['plots'])} three-airport averages for {frames[-1]['hour']}.")
+    print(f"Verified EXPMETAR: {len(frames[-1]['plots'])} county averages for {frames[-1]['hour']}.")
 
 
 def check_products(base):

@@ -160,9 +160,8 @@ def collect_hourly_products(store, now):
         if previous.get("checkedAt") != data["checkedAt"] or previous.get("plotMethod") != PLOT_METHOD:
             catalog = weather.cached("metar-station-catalog", 86400, lambda: station_catalog(weather.download))
             sites = {row["icaoId"]: (row["lat"], row["lon"]) for row in catalog
-                     if row.get("state") == "MN" and row.get("icaoId")
-                     and weather.valid_number(row.get("lat"), 43, 50)
-                     and weather.valid_number(row.get("lon"), -98, -88)}
+                     if row.get("icaoId") and weather.valid_number(row.get("lat"), 40, 50)
+                     and weather.valid_number(row.get("lon"), -100, -85)}
             experiment = prepare(data, sites)
             if experiment["history"]:
                 store.write_json(SNAPSHOT_KEY, experiment)

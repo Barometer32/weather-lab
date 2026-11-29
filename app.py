@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
+from itertools import repeat
 from pathlib import Path
 import json
 import gzip
@@ -152,27 +153,33 @@ def average(values):
     return round(sum(values) / len(values), 1) if values else None
 
 
-def wind_mean(reports, *, speed_digits=1):
-    speeds = [r["wspd"] for r in reports if valid_number(r.get("wspd"), 0, 200)]
+def wind_mean(reports, *, speed_digits=1, weights=None):
+    speeds = []
     vectors = []
-    for r in reports:
+    variable = False
+    for r, weight in zip(reports, repeat(1) if weights is None else weights):
+        if not weight:
+            continue
+        variable |= r.get("wdir") == "VRB"
         speed, direction = r.get("wspd"), r.get("wdir")
         if not valid_number(speed, 0, 200):
             continue
+        weighted_speed = speed * weight
+        speeds.append((weighted_speed, weight))
         if speed == 0:
             vectors.append((0, 0))
         elif valid_number(direction, 0, 360):
             rad = math.radians(direction)
-            vectors.append((speed * math.sin(rad), speed * math.cos(rad)))
+            vectors.append((weighted_speed * math.sin(rad), weighted_speed * math.cos(rad)))
     # Mean speed is scalar; direction is speed-weighted circular, never arithmetic.
     direction = None
     if vectors:
         u, v = (sum(x[i] for x in vectors) for i in range(2))
         if math.hypot(u, v) > 0.01:
             direction = round(math.degrees(math.atan2(u, v)) % 360)
-    return {"speedMph": round(sum(speeds) / len(speeds) * 1.150779, speed_digits) if speeds else None,
-            "speedKnots": round(sum(speeds) / len(speeds), 1) if speeds else None,
-            "variable": any(r.get("wdir") == "VRB" for r in reports),
+    speed = sum(value for value, _ in speeds) / sum(weight for _, weight in speeds) if speeds else None
+    return {"speedMph": round(speed * 1.150779, speed_digits) if speed is not None else None,
+            "speedKnots": round(speed, 1) if speed is not None else None, "variable": variable,
             "direction": direction, "speedCount": len(speeds), "directionCount": len(vectors)}
 
 

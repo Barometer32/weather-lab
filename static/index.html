@@ -17,7 +17,7 @@
   <script defer src="/static/metar-model.js?v=cloud-strict-spacing-v1"></script>
   <script defer src="/static/metar-views.js?v=clouds-only-v1"></script>
   <script defer src="/static/observations.js?v=observations-v1"></script>
-  <script defer src="/static/expmetar.js?v=expmetar-v2"></script>
+  <script defer src="/static/expmetar.js?v=expmetar-v3"></script>
   <script defer src="/static/air-quality-views.js?v=airq-source-hours-v3"></script>
   <script defer src="/static/radar-roads.js?v=primary-roads-option-v1"></script>
   <script defer src="/static/viewport-fit.js?v=viewport-v1"></script>
@@ -57,7 +57,7 @@
     <button class="secondary" id="refresh-expmetar">Refresh</button>
   </div>
   <div id="expmetar-surface" class="cloud-map-surface map-viewer">
-    <div class="map-area"><div id="expmetar-map" aria-label="Minnesota three-airport temperature, dewpoint and wind averages"></div></div>
+    <div class="map-area"><div id="expmetar-map" aria-label="Minnesota county temperature, dewpoint and wind averages"></div></div>
     <div class="radar-controls viewer-controls">
       <span class="viewer-frame-time" id="expmetar-time" role="status">Loading hourly averages…</span>
       <div class="timeline-control"><label class="sr-only" for="expmetar-timeline">EXPMETAR history</label><input id="expmetar-timeline" class="scan-timeline" type="range" min="0" max="0" step="1" value="0" disabled></div>

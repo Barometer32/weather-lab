@@ -37,14 +37,15 @@ window.WeatherExpmetar = (() => {
   function popupFor(point) {
     const popup = document.createElement("div");
     popup.className = "expmetar-popup";
-    addText(popup, "strong", point.reports.map(report => report.station).join(" · "));
+    addText(popup, "strong", point.county);
     addText(popup, "p", "Temperature " + point.tempF + "°F · Dewpoint " + point.dewpointF + "°F");
     const wind = point.wind;
     const direction = Number.isFinite(wind.direction) ? " from " + wind.direction + "°" : wind.variable ? " · VRB" : "";
     addText(popup, "p", "Wind " + wind.speedMph + " mph" + direction);
-    addText(popup, "p", point.radiusMiles + " miles from each airport");
+    if (point.isMetro) addText(popup, "p", point.radiusMiles + " miles from each airport");
     for (const report of point.reports) {
-      addText(popup, "p", report.station + " · " + formatTime.format(new Date(report.time)));
+      const weight = point.isMetro ? "" : " · " + (report.weight * 100).toFixed(1) + "% · " + report.distanceMiles + " mi";
+      addText(popup, "p", report.station + weight + " · " + formatTime.format(new Date(report.time)));
     }
     return popup;
   }
@@ -70,7 +71,7 @@ window.WeatherExpmetar = (() => {
         });
         occupied.push(box);
       }
-      L.marker(coordinates, {icon, title: point.reports.map(report => report.station).join(", "),
+      L.marker(coordinates, {icon, title: point.county,
         zIndexOffset: fits ? point.isMetro ? 1000 : 500 : 0})
         .bindPopup(() => popupFor(point)).addTo(markers);
     }
@@ -88,12 +89,12 @@ window.WeatherExpmetar = (() => {
     slider.value = String(index);
     slider.disabled = frames.length < 2;
     slider.style.setProperty("--progress", (frames.length > 1 ? 100 * index / (frames.length - 1) : 0) + "%");
-    status.textContent = formatTime.format(new Date(frame.hour)) + " · " + frame.plots.length + " averages";
+    status.textContent = formatTime.format(new Date(frame.hour)) + " · " + frame.plots.length + " counties";
     slider.setAttribute("aria-valuetext", status.textContent);
   }
 
   function adopt(next) {
-    if (next.plotMethod !== "surrounding-triplets-v1" || !next.history?.length
+    if (next.plotMethod !== "county-weighted-v1" || !next.history?.length
         || next === data || (data && next.checkedAt < data.checkedAt)) return;
     data = next;
     render();
