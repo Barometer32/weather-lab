@@ -140,7 +140,7 @@ def test_hourly_updates_overlap_two_hours_and_preserve_imported_history():
         collector.collect_metar_clouds(store, next_time)
         collector.collect_metar_clouds(store, next_time)
     assert read.call_count == 1
-    assert read.call_args.kwargs == {"hours": 2}
+    assert read.call_args.kwargs == {"hours": 2, "include_excluded": True}
     saved = store.read_json("live/metar-clouds.json")
     assert all(frame["stations"] for frame in saved["history"])
     assert saved["history"][-1]["hour"] == "2026-10-19T19:00:00Z"

@@ -14,12 +14,11 @@ REQUIRED = {
     'weather-live-radar': 'radar-KMPX',
     'weather-live-satellite': 'satellite',
     'weather-live-forecast': 'forecast',
-    'weather-live-hrmetar': 'hrmetar',
     'weather-live-air-quality': 'air-quality',
 }
 # Older jobs with this name predate the weather-live-* naming convention.
 LEGACY_NAMES = {'weather-hourly'}
-RETIRED_CURRENT_JOB = 'weather-live-current'
+RETIRED_TARGETS = {'weather-live-current': 'current-hourly', 'weather-live-hrmetar': 'hrmetar'}
 
 
 def gcloud(*args, output=True):
@@ -62,8 +61,8 @@ def plan(rows, collector):
     for name, row in by_name.items():
         if name in REQUIRED:
             continue
-        if (name == RETIRED_CURRENT_JOB
-                and row.get('httpTarget', {}).get('uri') != collector+'/collect/current-hourly'):
+        if (name in RETIRED_TARGETS
+                and row.get('httpTarget', {}).get('uri') != collector+'/collect/'+RETIRED_TARGETS[name]):
             leave.append(row)
             continue
         if ((name.startswith('weather-live-') or name in LEGACY_NAMES)

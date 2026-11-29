@@ -432,41 +432,17 @@ def forecast_api():
         return jsonify(error="The NWS forecast is unavailable. Please try again shortly."), 502
 
 
-@app.get("/api/hrmetar")
-def hrmetar_api():
-    from hrmetar import MAX_AGE, SNAPSHOT_NAME
+@app.get("/api/expmetar")
+def expmetar_api():
+    from expmetar import SNAPSHOT_NAME
 
     try:
-        data = prepared_snapshot(SNAPSHOT_NAME, 600)
-        if data:
-            current = data.get("current")
-            if current and current["observedAt"] < iso(utcnow() - MAX_AGE):
-                current = None
-            return jsonify(current=current, checkedAt=data["checkedAt"], stale=data["stale"]), 200, {"Cache-Control": "no-store"}
+        data = prepared_hourly_snapshot(SNAPSHOT_NAME)
+        if data is not None and data.get("history"):
+            return jsonify(data), 200, {"Cache-Control": "no-store"}
     except Exception:
-        app.logger.exception("Prepared five-minute ASOS observations unavailable")
-    return jsonify(error="Five-minute ASOS observations are being prepared."), 503, {"Cache-Control": "no-store"}
-
-
-@app.get("/api/hourly")
-def lamp_hourly_api():
-    from lamp_hourly import SNAPSHOT_NAME, fetch_initial_forecast, latest_cycle
-
-    now = utcnow()
-    cycle = latest_cycle(now)
-    try:
-        data = prepared_snapshot(SNAPSHOT_NAME, 4200)
-        if data is None and os.environ.get("WEATHER_PREPARED_ONLY") != "true":
-            data = cached(f"lamp-hourly-{iso(cycle)}", 60,
-                          lambda: fetch_initial_forecast(download, cycle, now))
-        if data:
-            rows = [row for row in data["rows"] if row["endTime"] > iso(now)]
-            if rows:
-                stale = data["cycle"] < iso(latest_cycle(now - timedelta(minutes=3)))
-                return jsonify({**data, "rows": rows, "stale": stale}), 200, {"Cache-Control": "no-store"}
-    except Exception:
-        app.logger.exception("Hourly LAMP forecast unavailable")
-    return jsonify(error="The hourly LAMP forecast is being prepared. Please try again shortly."), 503, {"Cache-Control": "no-store"}
+        app.logger.exception("Prepared experimental METAR map unavailable")
+    return jsonify(error="The experimental METAR map is being prepared."), 503, {"Cache-Control": "no-store"}
 
 
 @app.get("/api/satellite/<product>")

@@ -1,6 +1,6 @@
 """Verify prepared weather products and the Upper Midwest maps."""
 import argparse
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import re
 import time
@@ -30,8 +30,8 @@ def read(base, path):
 
 def check_layout(base):
     html = read(base, "/")
-    assert 'id="tab-hrmetar" aria-selected="true"' in html
-    assert '<section id="observations" role="tabpanel" aria-labelledby="tab-observations" hidden>' in html
+    assert 'id="tab-observations" aria-selected="true"' in html
+    assert '<section id="observations" role="tabpanel" aria-labelledby="tab-observations">' in html
     assert 'id="observations-history"' in html
     assert 'id="tab-metar"' not in html and '<section id="metar"' not in html
     assert 'id="tab-current"' not in html and '<section id="current"' not in html
@@ -41,7 +41,7 @@ def check_layout(base):
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
     assert '/static/metar-model.js?v=cloud-strict-spacing-v1' in html
-    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["hrmetar", "observations", "clouds", "radar", "satellite", "forecast", "hourly", "air-quality"]
+    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["observations", "expmetar", "clouds", "radar", "satellite", "forecast", "air-quality"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
     assert 'rapmet' not in html.lower()
@@ -53,26 +53,25 @@ def check_layout(base):
     assert '/static/metar-views.js?v=clouds-only-v1' in html
     assert '/static/observations.js?v=observations-v1' in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=hrmetar-v1' in html
-    assert '/static/sun-angle.js?v=hrmetar-v2' in html
+    assert '/static/prepared-data.js?v=expmetar-v1' in html
+    assert '/static/sun-angle.js?v=expmetar-v1' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html and 'id="observations-sun"' in html
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "dcphase", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=hrmetar-v2' in html
-    assert '/static/style.css?v=hrmetar-v2' in html
+    assert '/static/app.js?v=expmetar-v1' in html
+    assert '/static/style.css?v=expmetar-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
-    assert '<section id="hourly" role="tabpanel" aria-labelledby="tab-hourly" hidden>' in html
-    assert '/static/lamp-hourly.js?v=lamp-v1' in html and 'id="hourly-rows"' in html
-    hrmetar = html.split('<section id="hrmetar" role="tabpanel" aria-labelledby="tab-hrmetar">', 1)[1].split('</section>', 1)[0]
-    assert 'id="hrmetar-observed-time"' in hrmetar and 'hourly-rows' not in hrmetar
-    assert 'id="hrmetar-sun"' in hrmetar
-    assert '/static/hrmetar.js?v=hrmetar-v2' in html
+    assert 'aria-controls="observations">CURRENT</button>' in html
+    assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
+    assert '<section id="expmetar" role="tabpanel" aria-labelledby="tab-expmetar" hidden>' in html
+    assert 'id="expmetar-map"' in html and 'id="expmetar-timeline"' in html
+    assert '/static/expmetar.js?v=expmetar-v1' in html
     assert 'id="forecast-hourly"' not in html and 'forecast-switch' not in html
     assert 'tempest' not in html.lower()
-    print("Verified HRMETAR opens first and includes the live sun angle.")
+    print("Verified CURRENT opens first and EXPMETAR is the second tab.")
 
 
 def check_hourly(base):
@@ -101,12 +100,12 @@ def check_observations(base):
     for row in history:
         assert isinstance(row["tempF"], int) and isinstance(row["dewpointF"], int)
         assert isinstance(row["wind"]["speedMph"], int)
-    print(f"Verified OBSERVATIONS: {len(history)} complete three-airport hours.")
+    print(f"Verified CURRENT: {len(history)} complete three-airport hours.")
 
 
 def check_removed(base):
     for path in ("/api/current", "/static/metar-plots.js", "/static/avgmetar.js", "/api/tempest", "/static/tempest-views.js", "/api/airport-observations", "/static/airport-observations.js", "/api/rapmet", "/static/rapmet-views.js", "/static/rapmet-stations.json", "/api/satellite/02", "/api/prepared/satellite/02/20261114230000.jpg", "/api/conditions", "/static/conditions-model.js", "/static/conditions-views.js", "/api/rtmetar", "/api/mesonet", "/static/mesonet-views.js", "/api/observations/current", "/api/observations/rtma", "/static/current-observations.js", "/static/rtma-observations.js",
-                 "/api/rapmetar", "/static/rapmetar-views.js"):
+                 "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/lamp-hourly.js", "/static/hrmetar.js"):
         try:
             read(base, path)
         except HTTPError as error:
@@ -116,31 +115,21 @@ def check_removed(base):
     print("Verified retired observation endpoints and page script are removed.")
 
 
-def check_lamp(base):
-    data = json.loads(read(base, "/api/hourly"))
-    rows = data["rows"]
-    assert data.get("checkedAt") and data.get("cycle") and 1 <= len(rows) <= 24
-    assert any(row["precipChance"] is not None for row in rows)
-    for row in rows:
-        start = datetime.fromisoformat(row["time"].replace("Z", "+00:00"))
-        end = datetime.fromisoformat(row["endTime"].replace("Z", "+00:00"))
-        assert (end - start).total_seconds() == 3600
-        assert row["precipChance"] is None or 0 <= row["precipChance"] <= 100
-    assert all(left["endTime"] == right["time"] for left, right in zip(rows, rows[1:]))
-    print(f"Verified HOURLY: {len(rows)} LAMP hours from {data['cycle']}.")
-
-
-def check_hrmetar(base):
-    data = json.loads(read(base, "/api/hrmetar"))
-    current = data.get("current")
-    assert data.get("checkedAt") and not data.get("stale"), "HRMETAR collector is delayed"
-    assert current, "No complete five-minute KMSP, KFCM and KMIC observations are prepared"
-    observed = datetime.fromisoformat(current["observedAt"])
-    assert observed.minute % 5 == 0 and not (observed.second or observed.microsecond)
-    assert isinstance(current["tempC"], (int, float))
-    assert isinstance(current["dewpointC"], (int, float))
-    assert isinstance(current["windMph"], int)
-    print(f"Verified HRMETAR: three-airport five-minute average for {observed.isoformat()}.")
+def check_expmetar(base):
+    data = json.loads(read(base, "/api/expmetar"))
+    frames = data["history"]
+    assert data.get("checkedAt") and not data.get("stale"), "EXPMETAR is waiting on the hourly collector"
+    assert 0 < len(frames) <= 4 and all(frame["plots"] for frame in frames)
+    for frame in frames:
+        hour = datetime.fromisoformat(frame["hour"])
+        for point in frame["plots"]:
+            reports = point["reports"]
+            assert len({report["station"] for report in reports}) == len(reports) == 3
+            assert isinstance(point["tempF"], int) and isinstance(point["dewpointF"], int)
+            for report in reports:
+                observed = datetime.fromisoformat(report["time"])
+                assert hour - timedelta(minutes=20) <= observed < hour
+    print(f"Verified EXPMETAR: {len(frames[-1]['plots'])} three-airport averages for {frames[-1]['hour']}.")
 
 
 def check_products(base):
@@ -182,8 +171,7 @@ if __name__ == "__main__":
     if not args.layout_only:
         check_hourly(args.url)
         check_observations(args.url)
-        check_lamp(args.url)
-        check_hrmetar(args.url)
+        check_expmetar(args.url)
         check_removed(args.url)
         if args.all_products:
             check_products(args.url)

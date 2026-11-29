@@ -16,7 +16,7 @@ from realtime import get_store
 from satellite import PRODUCTS, FRAME_COUNT, page_url, parse_loop, latest_frames, frame_window
 
 app = Flask(__name__)
-locks = {name: threading.Lock() for name in ("radar-KMPX", "satellite", "forecast", "metar-clouds", "air-quality", "hrmetar")}
+locks = {name: threading.Lock() for name in ("radar-KMPX", "satellite", "forecast", "metar-clouds", "air-quality")}
 
 
 def collect_radar(store, now):
@@ -149,6 +149,28 @@ def collect_air_quality(store, now):
     return collect(store, now)
 
 
+def collect_hourly_products(store, now):
+    from expmetar import SNAPSHOT_KEY, prepare
+    from metar_history import station_catalog
+
+    result = collect_metar_clouds(store, now)
+    try:
+        data = store.read_json("live/metar-clouds.json")
+        previous = store.read_json(SNAPSHOT_KEY) or {}
+        if previous.get("checkedAt") != data["checkedAt"]:
+            catalog = weather.cached("metar-station-catalog", 86400, lambda: station_catalog(weather.download))
+            sites = {row["icaoId"]: (row["lat"], row["lon"]) for row in catalog
+                     if row.get("state") == "MN" and row.get("icaoId")
+                     and weather.valid_number(row.get("lat"), 43, 50)
+                     and weather.valid_number(row.get("lon"), -98, -88)}
+            experiment = prepare(data, sites)
+            if experiment["history"]:
+                store.write_json(SNAPSHOT_KEY, experiment)
+    except Exception:
+        app.logger.exception("Experimental METAR preparation failed; previous map retained")
+    return result
+
+
 def collect_forecast(store, now):
     from nws_forecast import current_periods, text_forecast_only, timestamp
     weather._cache.pop("nws-forecast", None)
@@ -166,36 +188,6 @@ def collect_forecast(store, now):
     return {"periods": len(data["periods"]), "feed": data.get("forecastFeed")}
 
 
-def collect_lamp_forecast(store, now):
-    from lamp_hourly import SNAPSHOT_KEY, fetch_forecast, fetch_initial_forecast, iso, latest_cycle
-
-    cycle = latest_cycle(now)
-    previous = store.read_json(SNAPSHOT_KEY)
-    if previous and previous["cycle"] >= iso(cycle):
-        return {"cycle": previous["cycle"], "status": "already prepared"}
-    fetch = fetch_forecast if previous else fetch_initial_forecast
-    data = fetch(weather.download, cycle, now)
-    store.write_json(SNAPSHOT_KEY, data)
-    return {"cycle": data["cycle"], "hours": len(data["rows"])}
-
-
-def collect_forecasts(store, now):
-    # Use the existing five-minute job. Either product can refresh when the
-    # other source is unavailable, and each keeps its own prepared snapshot.
-    try:
-        return collect_forecast(store, now)
-    finally:
-        try:
-            collect_lamp_forecast(store, now)
-        except Exception:
-            app.logger.exception("Background LAMP collection failed; previous forecast retained")
-
-
-def collect_hrmetar(store, now):
-    from hrmetar import collect
-
-    return collect(store, weather.download, now)
-
 
 @app.get("/healthz")
 def health():
@@ -206,10 +198,9 @@ def health():
 def collect(kind):
     jobs = {"radar-KMPX": lambda store, now: collect_radar_site(store, now, "KMPX"),
             "satellite": collect_satellite,
-            "forecast": collect_forecasts,
-            "hrmetar": collect_hrmetar,
+            "forecast": collect_forecast,
             "air-quality": collect_air_quality,
-            "metar-clouds": collect_metar_clouds}
+            "metar-clouds": collect_hourly_products}
     if kind not in jobs:
         return jsonify(error="Unknown collection"), 404
     lock_kind = kind
