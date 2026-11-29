@@ -13,11 +13,11 @@ from PIL import Image
 
 import app as weather
 from realtime import get_store
-from nbm_grid import collect as collect_nbm
+from nbm_text import collect as collect_nbm
 from satellite import PRODUCTS, FRAME_COUNT, page_url, parse_loop, latest_frames, frame_window
 
 app = Flask(__name__)
-locks = {name: threading.Lock() for name in ("radar-KMPX", "satellite", "forecast", "metar-clouds", "air-quality", "nbm-grid")}
+locks = {name: threading.Lock() for name in ("radar-KMPX", "satellite", "forecast", "metar-clouds", "air-quality", "nbm-text")}
 
 
 def collect_radar(store, now):
@@ -178,7 +178,7 @@ def collect(kind):
     jobs = {"radar-KMPX": lambda store, now: collect_radar_site(store, now, "KMPX"),
             "satellite": collect_satellite,
             "forecast": collect_forecast,
-            "nbm-grid": collect_nbm,
+            "nbm-text": collect_nbm,
             "air-quality": collect_air_quality,
             "metar-clouds": collect_metar_clouds}
     if kind not in jobs:

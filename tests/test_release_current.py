@@ -37,6 +37,9 @@ if a[:2]==['storage','ls']:
  if os.environ['RETIRED_SNAPSHOTS']=='1':
   print('gs://weather-data-test/live/nbm.json')
   print('gs://weather-data-test/live/hourly-lamp-v3.json')
+  print('gs://weather-data-test/live/nbm-grid-hourly.json')
+  print('gs://weather-data-test/live/nbm-grid-outlook.json')
+  print('gs://weather-data-test/live/nbm-grid-progress.json')
 ''')
     env={**os.environ,'PATH':str(tmp_path)+os.pathsep+os.environ['PATH'],'CALLS':str(tmp_path/'calls'),'FAIL':'1' if failure else '0', 'RETIRED_SNAPSHOTS':'1' if snapshot else '0'}
     result=subprocess.run(['bash',str(ROOT/'release-plots.sh')],cwd=ROOT,env=env,capture_output=True,text=True,timeout=15)
@@ -54,14 +57,18 @@ if a[:2]==['storage','ls']:
         assert [calls[i][2:] for i in cleanup] == [
             ['--apply', '--only-job', 'weather-live-nbm'],
             ['--apply', '--only-job', 'weather-live-hourly'],
+            ['--apply', '--only-job', 'weather-live-nbm-grid'],
         ]
         if snapshot:
-            assert len(deletes) == 2 and cleanup[-1] < deletes[0]
+            assert len(deletes) == 5 and cleanup[-1] < deletes[0]
             assert [calls[i][2] for i in deletes] == [
                 'gs://weather-data-test/live/nbm.json',
                 'gs://weather-data-test/live/hourly-lamp-v3.json',
+                'gs://weather-data-test/live/nbm-grid-hourly.json',
+                'gs://weather-data-test/live/nbm-grid-outlook.json',
+                'gs://weather-data-test/live/nbm-grid-progress.json',
             ]
         else:
             assert not deletes
         runs=[c[3] for c in calls if c[:3]==['scheduler','jobs','run']]
-        assert set(runs)=={'weather-live-metar-clouds','weather-live-radar','weather-live-satellite','weather-live-forecast','weather-live-air-quality','weather-live-nbm-grid'}
+        assert set(runs)=={'weather-live-metar-clouds','weather-live-radar','weather-live-satellite','weather-live-forecast','weather-live-air-quality','weather-live-nbm-text'}

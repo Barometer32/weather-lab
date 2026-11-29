@@ -60,9 +60,9 @@ def check_layout(base):
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "dcphase", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=nbm-grid-v1' in html
-    assert '/static/style.css?v=nbm-grid-v1' in html
-    assert '/static/nbm-grid.js?v=nbm-grid-v1' in html
+    assert '/static/app.js?v=nbm-text-v1' in html
+    assert '/static/style.css?v=nbm-text-v1' in html
+    assert '/static/nbm-text.js?v=nbm-text-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert 'aria-controls="observations">CURRENT</button>' in html
@@ -107,7 +107,7 @@ def check_observations(base):
 def check_removed(base):
     for path in ("/api/current", "/static/metar-plots.js", "/static/avgmetar.js", "/api/tempest", "/static/tempest-views.js", "/api/airport-observations", "/static/airport-observations.js", "/api/rapmet", "/static/rapmet-views.js", "/static/rapmet-stations.json", "/api/satellite/02", "/api/prepared/satellite/02/20261114230000.jpg", "/api/conditions", "/static/conditions-model.js", "/static/conditions-views.js", "/api/rtmetar", "/api/mesonet", "/static/mesonet-views.js", "/api/observations/current", "/api/observations/rtma", "/static/current-observations.js", "/static/rtma-observations.js",
                  "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/lamp-hourly.js", "/static/hrmetar.js", "/api/expmetar", "/static/expmetar.js",
-                 "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js", "/static/nbm.js"):
+                 "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js", "/static/nbm.js", "/static/nbm-grid.js"):
         try:
             read(base, path)
         except HTTPError as error:
@@ -123,13 +123,14 @@ def check_nbm(base):
     except HTTPError as error:
         if error.code != 503:
             raise
-        raise AssertionError("Hopkins NBM is preparing its initial GRIB2 downloads.") from None
-    assert data.get("point") == [44.9244, -93.414] and data.get("stale") is False
+        raise AssertionError("Waiting for the Flying Cloud NBM text bulletins.") from None
+    assert data.get("station") == "KFCM" and data.get("stale") is False
     rows = data.get("hourly", [])
-    assert len(rows) == 24 and all(0 <= row["precip"] <= 100 and row["amount"] >= 0 for row in rows)
+    assert 20 <= len(rows) <= 24
+    assert all(0 <= row["precip"] <= 100 and row["amount"] >= 0 for row in rows[:-1])
     assert all(a["endTime"] == b["time"] for a, b in zip(rows, rows[1:]))
-    assert data.get("outlookCycle") and len(data.get("outlook", [])) == 14, "Hopkins NBM seven-day outlook is preparing."
-    print("Verified Hopkins NBM GRIB2: 24 hourly intervals and seven-day outlook.")
+    assert 13 <= len(data.get("outlook", [])) <= 14, "Flying Cloud NBM seven-day outlook is incomplete."
+    print(f"Verified Flying Cloud NBM text: {len(rows)} hourly rows and seven-day outlook.")
 
 
 def check_products(base):

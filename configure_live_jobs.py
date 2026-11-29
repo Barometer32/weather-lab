@@ -2,7 +2,7 @@
 import subprocess
 from cleanup_weather_jobs import ACCOUNT, PROJECT, REGION, REQUIRED, jobs, owned, service
 
-NBM_JOB = 'weather-live-nbm-grid'
+NBM_JOB = 'weather-live-nbm-text'
 NBM_SCHEDULE = '* * * * *'
 
 def plan(rows, collector):

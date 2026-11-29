@@ -12,7 +12,7 @@ GitHub branch: `rtmetar-default-20261111`.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.
 - **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets.
-- **NBM** uses NOAA GRIB2 at the Hopkins forecast point. The next 24 hours begin one hour after CURRENT, with one-hour precipitation chance and liquid-equivalent amount alongside temperature, dew point, wind, clouds and solar flux. The seven-day text outlook uses the full-length NBM cycles.
+- **NBM** uses NOAA text bulletins for Flying Cloud (KFCM), near Hopkins. The next 24 hours begin one hour after CURRENT, with one-hour precipitation chance and liquid-equivalent amount alongside temperature, dew point, wind, clouds and solar flux. The seven-day outlook uses the NBE bulletin plus NBH for the near term.
 - **AIR Q** uses prepared Minnesota maps from EPA AirNow’s latest and 24-hour combined AQI contour layers. Each source hour appears after its image loads.
 
 ## Background updates
@@ -25,10 +25,10 @@ GitHub branch: `rtmetar-default-20261111`.
 | weather-live-radar | /collect/radar-KMPX |
 | weather-live-satellite | /collect/satellite |
 | weather-live-forecast | /collect/forecast |
-| weather-live-nbm-grid | /collect/nbm-grid |
+| weather-live-nbm-text | /collect/nbm-text |
 | weather-live-air-quality | /collect/air-quality |
 
-Airport reports for CURRENT and CLOUDS are checked every two minutes. Forecast checks every five minutes. The NBM collector checks hourly model publication and prepares small GRIB2 subsets at NOAA’s requested pacing. The seven-day outlook updates with the full-length cycles. Page views read saved objects without triggering collection.
+Airport reports for CURRENT and CLOUDS are checked every two minutes. Forecast checks every five minutes. The NBM collector checks for new hourly NBH and NBE text bulletins together. Page views read saved objects without triggering collection.
 
 ## Operate
 

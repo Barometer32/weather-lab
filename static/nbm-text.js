@@ -28,7 +28,7 @@ window.WeatherNbm = (() => {
   }
 
   function render(data) {
-    el("nbm-status").textContent = "Hourly run " + runTime.format(new Date(data.cycle)) +
+    el("nbm-status").textContent = "NBM run " + runTime.format(new Date(data.cycle)) +
       (data.hourly.length < 24 ? " · " + data.hourly.length + " hours available" : "") +
       (data.stale ? " · New guidance delayed" : "");
     const table = el("nbm-hours");
@@ -36,14 +36,12 @@ window.WeatherNbm = (() => {
     for (const row of data.hourly) {
       const line = add(table, "tr");
       add(line, "th", hourTime.format(new Date(row.time))).scope = "row";
-      const layers = row.layers.some(Number.isFinite) ? row.layers.map(value => unit(value, "%")).join(" / ") : "—";
-      const amount = row.amount > 0 && row.amount < .01 ? "<0.01 in" : row.amount.toFixed(2) + " in";
+      const amount = Number.isFinite(row.amount) ? row.amount.toFixed(2) + " in" : "—";
       for (const value of [unit(row.temp, "°F"), unit(row.dew, "°F"), wind(row), unit(row.sky, "%")]) {
         add(line, "td", value);
       }
-      add(line, "td", layers).title = "Primary, secondary, and tertiary cloud coverage";
       add(line, "td", feet(row.base));
-      add(line, "td", feet(row.ceiling));
+      add(line, "td", row.noCeiling ? "None" : feet(row.ceiling));
       for (const value of [unit(row.precip, "%"), amount]) {
         const cell = add(line, "td", value);
         cell.className = "nbm-amount";
@@ -51,9 +49,6 @@ window.WeatherNbm = (() => {
       }
       add(line, "td", unit(row.solar, " W/m²"));
     }
-    el("nbm-outlook-status").textContent = data.outlookCycle
-      ? "Outlook run " + runTime.format(new Date(data.outlookCycle)) + (data.outlookStale ? " · New guidance delayed" : "")
-      : "Preparing the seven-day outlook…";
     const outlook = el("nbm-outlook");
     outlook.replaceChildren();
     for (const period of data.outlook) {

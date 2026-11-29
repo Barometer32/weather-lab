@@ -14,13 +14,14 @@ REQUIRED = {
     'weather-live-radar': 'radar-KMPX',
     'weather-live-satellite': 'satellite',
     'weather-live-forecast': 'forecast',
-    'weather-live-nbm-grid': 'nbm-grid',
+    'weather-live-nbm-text': 'nbm-text',
     'weather-live-air-quality': 'air-quality',
 }
 # Older jobs with this name predate the weather-live-* naming convention.
 LEGACY_NAMES = {'weather-hourly'}
 RETIRED_TARGETS = {'weather-live-current': 'current-hourly', 'weather-live-hrmetar': 'hrmetar',
-                   'weather-live-nbm': 'nbm', 'weather-live-hourly': 'hourly'}
+                   'weather-live-nbm': 'nbm', 'weather-live-hourly': 'hourly',
+                   'weather-live-nbm-grid': 'nbm-grid'}
 
 
 def gcloud(*args, output=True):
