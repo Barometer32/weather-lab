@@ -432,19 +432,6 @@ def forecast_api():
         return jsonify(error="The NWS forecast is unavailable. Please try again shortly."), 502
 
 
-@app.get("/api/hourly")
-def lamp_hourly_api():
-    from lamp_hourly import SNAPSHOT_NAME, view
-
-    try:
-        data = prepared_snapshot(SNAPSHOT_NAME, 3600)
-        if data and (result := view(data, utcnow()))["rows"]:
-            return jsonify(result), 200, {"Cache-Control": "no-store"}
-    except Exception:
-        app.logger.exception("Prepared LAMP forecast unavailable")
-    return jsonify(error="The hourly LAMP forecast is being prepared."), 503, {"Cache-Control": "no-store"}
-
-
 @app.get("/api/satellite/<product>")
 def satellite_api(product):
     from satellite import DEFAULT_PRODUCT, PRODUCTS, page_url, parse_loop, latest_frames, frame_window

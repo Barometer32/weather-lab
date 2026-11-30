@@ -18,7 +18,7 @@ def test_release_checks_prepared_data_before_switching_web_and_cleanup(tmp_path,
     executable('python3', '''import os,sys,json
 from pathlib import Path
 p=Path(os.environ['CALLS'])
-if sys.argv[1]=='-c' and 'from configure_live_jobs' not in sys.argv[2]:os.execv(sys.executable,[sys.executable,*sys.argv[1:]])
+if sys.argv[1]=='-c' and 'from cleanup_weather_jobs' not in sys.argv[2]:os.execv(sys.executable,[sys.executable,*sys.argv[1:]])
 with p.open('a') as f:f.write(json.dumps(['python',*sys.argv[1:]])+'\\n')
 if sys.argv[1]=='verify_weather_release.py' and '--all-products' in sys.argv and 'candidate' in sys.argv[2] and os.environ['FAIL']=='1':sys.exit(1)
 ''')
@@ -34,12 +34,12 @@ if a[:3]==['run','services','describe']:
  else:print(json.dumps({'metadata':{'annotations':{'run.googleapis.com/minScale':'1'}},'spec':{'template':{'spec':{'containers':[{'image':image,'env':[{'name':'WEATHER_DATA_BUCKET','value':'weather-data-test'}]}]}}},'status':{'traffic':[{'revisionName':name+'-old','percent':100},{'revisionName':name+'-new','tag':'live-ready-abcdef123456','url':'https://candidate.example'}]}}))
 if a[:2]==['storage','ls']:
  print('gs://weather-data-test/live/forecast.json')
- print('gs://weather-data-test/live/hourly-lamp-v3.json')
- if os.environ['NBM_SNAPSHOT']=='1':
+ if os.environ['RETIRED_SNAPSHOTS']=='1':
   print('gs://weather-data-test/live/nbm.json')
   print('gs://weather-data-test/live/nbm-text-blend-v1.json')
+  print('gs://weather-data-test/live/hourly-lamp-v3.json')
 ''')
-    env={**os.environ,'PATH':str(tmp_path)+os.pathsep+os.environ['PATH'],'CALLS':str(tmp_path/'calls'),'FAIL':'1' if failure else '0', 'NBM_SNAPSHOT':'1' if snapshot else '0'}
+    env={**os.environ,'PATH':str(tmp_path)+os.pathsep+os.environ['PATH'],'CALLS':str(tmp_path/'calls'),'FAIL':'1' if failure else '0', 'RETIRED_SNAPSHOTS':'1' if snapshot else '0'}
     result=subprocess.run(['bash',str(ROOT/'release-plots.sh')],cwd=ROOT,env=env,capture_output=True,text=True,timeout=15)
     calls=[json.loads(line) for line in (tmp_path/'calls').read_text().splitlines()]
     switches=[i for i,c in enumerate(calls) if c[:4]==['run','services','update-traffic','weather-lab']]
@@ -52,18 +52,17 @@ if a[:2]==['storage','ls']:
         assert result.returncode==0,result.stderr
         checks=[i for i,c in enumerate(calls) if c[:2]==['python','verify_weather_release.py'] and '--all-products' in c]
         assert checks[0]<switches[0]<checks[-1]<cleanup[0]
-        assert [calls[i][2:] for i in cleanup] == [
-            ['--apply', '--only-job', 'weather-live-nbm-text'],
-            ['--apply', '--only-job', 'weather-live-nbm-grid'],
-            ['--apply', '--only-job', 'weather-live-nbm'],
-        ]
+        assert [calls[i][2:] for i in cleanup] == [['--apply', '--old-revisions']]
+        assert not any(c[:3] == ['scheduler', 'jobs', 'update'] or c[:3] == ['scheduler', 'jobs', 'resume']
+                       for c in calls)
         if snapshot:
-            assert len(deletes) == 2 and cleanup[-1] < deletes[0]
+            assert len(deletes) == 3 and cleanup[-1] < deletes[0]
             assert [calls[i][2] for i in deletes] == [
+                'gs://weather-data-test/live/hourly-lamp-v3.json',
                 'gs://weather-data-test/live/nbm.json',
                 'gs://weather-data-test/live/nbm-text-blend-v1.json',
             ]
         else:
             assert not deletes
         runs=[c[3] for c in calls if c[:3]==['scheduler','jobs','run']]
-        assert set(runs)=={'weather-live-metar-clouds','weather-live-radar','weather-live-satellite','weather-live-forecast','weather-live-hourly','weather-live-air-quality'}
+        assert set(runs)=={'weather-live-metar-clouds','weather-live-radar','weather-live-satellite','weather-live-forecast','weather-live-air-quality'}

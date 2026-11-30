@@ -14,12 +14,12 @@ REQUIRED = {
     'weather-live-radar': 'radar-KMPX',
     'weather-live-satellite': 'satellite',
     'weather-live-forecast': 'forecast',
-    'weather-live-hourly': 'hourly',
     'weather-live-air-quality': 'air-quality',
 }
 # Older jobs with this name predate the weather-live-* naming convention.
 LEGACY_NAMES = {'weather-hourly'}
 RETIRED_TARGETS = {'weather-live-current': 'current-hourly', 'weather-live-hrmetar': 'hrmetar',
+                   'weather-live-rapmetar': 'rapmetar', 'weather-live-hourly': 'hourly',
                    'weather-live-nbm': 'nbm', 'weather-live-nbm-grid': 'nbm-grid',
                    'weather-live-nbm-text': 'nbm-text'}
 
@@ -61,11 +61,13 @@ def plan(rows, collector):
         if row['httpTarget']['uri'] != collector+'/collect/'+endpoint:
             raise ValueError('Required schedule has an unexpected endpoint: '+name)
     remove, leave = [], []
+    active_urls = {collector+'/collect/'+endpoint for endpoint in REQUIRED.values()}
     for name, row in by_name.items():
         if name in REQUIRED:
             continue
-        if (name in RETIRED_TARGETS
-                and row.get('httpTarget', {}).get('uri') != collector+'/collect/'+RETIRED_TARGETS[name]):
+        uri = row.get('httpTarget', {}).get('uri')
+        if (uri in active_urls or
+                (name in RETIRED_TARGETS and uri != collector+'/collect/'+RETIRED_TARGETS[name])):
             leave.append(row)
             continue
         if ((name.startswith('weather-live-') or name in LEGACY_NAMES)
@@ -101,7 +103,7 @@ def cleanup(apply=False, only_job=None):
     for row in remove:
         print('REMOVE', row['name'].split('/')[-1], flush=True)
     for row in leave:
-        print('UNCHANGED (ownership not verified)', row['name'].split('/')[-1], flush=True)
+        print('KEEP (retirement not verified)', row['name'].split('/')[-1], flush=True)
     if not apply:
         print('Preview only. Run with --apply to remove the listed obsolete jobs.')
         return

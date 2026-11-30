@@ -6,14 +6,12 @@ function get(id){assert.ok(!['current','tab-current','metar-clouds','tab-metar-c
 const context={document:{getElementById:get,addEventListener(){},hidden:false,body:{classList:{toggle(){}}}},Intl,Date,Math,Map,Set,window:{addEventListener(name,callback){windowEvents[name]=callback;},WeatherAirQuality:{select(id){airSelections.push(id);}},WeatherCloudHeights:{select(id){cloudSelections.push(id);}},WeatherFullscreen:{attach(){}},WeatherObservations:{select(id){if(id==="observations")selected.push("observations");}},WeatherMetars:{select(id){if(id==="clouds")selected.push("clouds");}},WeatherPrepared:{subscribe(){},prime(){}}},WeatherCloudViews:{select(id){selected.push(id);}},fetch(){sourceFetches++;throw Error('Unexpected startup fetch');},setTimeout(){},setInterval(){},clearTimeout(){}};
 vm.runInNewContext(fs.readFileSync('static/app.js','utf8'),context);
 assert.equal(selected[0],'observations');assert.equal(get('observations').hidden,false);
-for(const id of ['clouds','radar','satellite','forecast','hourly','air-quality'])assert.equal(get(id).hidden,true);
+for(const id of ['clouds','radar','satellite','forecast','air-quality'])assert.equal(get(id).hidden,true);
 get('tab-observations').events.keydown({key:'ArrowRight',preventDefault(){}});
 assert.equal(get('clouds').hidden,false);assert.equal(get('observations').hidden,true);
 assert.equal(selected.at(-1),'clouds');assert.equal(get('tab-clouds').focused,true);
 assert.equal(sourceFetches,0);
-get('tab-forecast').events.keydown({key:'ArrowRight',preventDefault(){}});
-assert.equal(get('hourly').hidden,false);assert.equal(get('tab-hourly').focused,true);
-get('tab-hourly').events.keydown({key:'End',preventDefault(){}});
+get('tab-clouds').events.keydown({key:'End',preventDefault(){}});
 assert.equal(get('air-quality').hidden,false);assert.equal(get('tab-air-quality').focused,true);
 get('tab-air-quality').events.click();assert.equal(get('air-quality').hidden,false);
 windowEvents.pageshow({persisted:true});

@@ -12,12 +12,11 @@ GitHub branch: `rtmetar-default-20261111`.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.
 - **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets.
-- **LAMP** blends the three airports' standard LAMP guidance for 23 hourly intervals, starting at the next whole hour. Each precipitation percentage uses P01 from the interval's end. Clouds show the blended cover and an estimated ceiling when available.
 - **AIR Q** uses prepared Minnesota maps from EPA AirNow’s latest and 24-hour combined AQI contour layers. Each source hour appears after its image loads.
 
 ## Background updates
 
-`weather-lab` serves the pages and prepared data. The private `weather-collector` service prepares data while the site is closed. Six Cloud Scheduler tasks are required:
+`weather-lab` serves the pages and prepared data. The private `weather-collector` service prepares data while the site is closed. Five Cloud Scheduler tasks are required:
 
 | Task | Endpoint |
 |---|---|
@@ -25,10 +24,9 @@ GitHub branch: `rtmetar-default-20261111`.
 | weather-live-radar | /collect/radar-KMPX |
 | weather-live-satellite | /collect/satellite |
 | weather-live-forecast | /collect/forecast |
-| weather-live-hourly | /collect/hourly |
 | weather-live-air-quality | /collect/air-quality |
 
-Airport reports for CURRENT and CLOUDS are checked every two minutes. The text forecast checks every five minutes. LAMP collects the previous :30 LAMP run at each :00, with retries for a late bulletin. Page views read saved objects without triggering collection.
+Airport reports for CURRENT and CLOUDS are checked every two minutes. Forecast checks every five minutes. Page views read saved objects without triggering collection.
 
 ## Operate
 
@@ -44,7 +42,7 @@ Clean obsolete schedules and old deployment versions without a rebuild:
 python3 cleanup_weather_jobs.py --apply --old-revisions
 ```
 
-Without `--apply`, cleanup is a preview. Cleanup verifies the prepared CLOUDS loop, along with all required job targets, service accounts and enabled states. Only verified Weather Lab-owned jobs outside that set are removed. Unverified jobs are listed and retained. Current/latest deployment revisions and tags referenced by remaining schedules are protected. No extra rollback copies are created. Old experimental source and deployment scripts have been removed.
+Without `--apply`, cleanup is a preview. Cleanup verifies the prepared CLOUDS loop, required job targets, service accounts and enabled states. It removes verified obsolete Weather Lab jobs and protects jobs targeting active products. Current/latest deployment revisions and tags referenced by remaining schedules are protected.
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for release details and [THIRD_PARTY.md](THIRD_PARTY.md) for software/data credits.
 
