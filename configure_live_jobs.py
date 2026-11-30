@@ -2,8 +2,10 @@
 import subprocess
 from cleanup_weather_jobs import ACCOUNT, PROJECT, REGION, REQUIRED, jobs, owned, service
 
-NBM_JOB = 'weather-live-nbm-text'
-NBM_SCHEDULE = '* * * * *'
+LAMP_JOB = 'weather-live-hourly'
+LAMP_SCHEDULE = '0 * * * *'
+LAMP_OPTIONS = ['--schedule='+LAMP_SCHEDULE, '--time-zone=Etc/UTC', '--attempt-deadline=60s',
+                '--max-retry-attempts=3', '--min-backoff=60s', '--max-backoff=240s']
 
 def plan(rows, collector):
     indexed = {row['name'].split('/')[-1]: row for row in rows}
@@ -17,15 +19,19 @@ def plan(rows, collector):
             if old.get('state') not in ('ENABLED','PAUSED'):
                 raise ValueError('Unexpected schedule state: '+name)
             schedule = {'weather-live-metar-clouds':'*/2 * * * *',
-                        'weather-live-forecast':'*/5 * * * *',
-                        NBM_JOB:NBM_SCHEDULE}.get(name)
-            if schedule and old['schedule'] != schedule:
+                        'weather-live-forecast':'*/5 * * * *'}.get(name)
+            if name == LAMP_JOB:
+                retry = old.get('retryConfig', {})
+                if (old.get('schedule') != LAMP_SCHEDULE or old.get('timeZone') != 'Etc/UTC'
+                        or old.get('attemptDeadline') != '60s' or retry.get('retryCount') != 3
+                        or retry.get('minBackoffDuration') != '60s' or retry.get('maxBackoffDuration') != '240s'):
+                    commands.append(['gcloud','scheduler','jobs','update','http',name,*common,*LAMP_OPTIONS])
+            elif schedule and old['schedule'] != schedule:
                 commands.append(['gcloud','scheduler','jobs','update','http',name,*common,'--schedule='+schedule])
             if old['state'] == 'PAUSED':
                 commands.append(['gcloud','scheduler','jobs','resume',name,*common])
-        elif name == NBM_JOB:
-            commands.append(['gcloud','scheduler','jobs','create','http',name,*common,
-                             '--schedule='+NBM_SCHEDULE,'--time-zone=Etc/UTC','--attempt-deadline=70s',
+        elif name == LAMP_JOB:
+            commands.append(['gcloud','scheduler','jobs','create','http',name,*common,*LAMP_OPTIONS,
                              '--http-method=POST','--uri='+collector+'/collect/'+endpoint,
                              '--oidc-service-account-email='+ACCOUNT,'--oidc-token-audience='+collector])
         else:

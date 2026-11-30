@@ -12,7 +12,7 @@ GitHub branch: `rtmetar-default-20261111`.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.
 - **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets.
-- **NBM** averages NOAA text bulletins for KFCM, KMIC and KMSP from the same model run. Up to 24 forecast rows begin one hour after CURRENT, with one-hour precipitation chance and liquid-equivalent amount alongside temperature, dew point, wind speed, sky cover and ceiling. The seven-day outlook uses the NBE bulletin plus NBH for the near term.
+- **LAMP** blends the three airports' standard LAMP guidance for 23 hourly intervals, starting at the next whole hour. Each precipitation percentage uses P01 from the interval's end. Clouds show the blended cover and an estimated ceiling when available.
 - **AIR Q** uses prepared Minnesota maps from EPA AirNow’s latest and 24-hour combined AQI contour layers. Each source hour appears after its image loads.
 
 ## Background updates
@@ -25,10 +25,10 @@ GitHub branch: `rtmetar-default-20261111`.
 | weather-live-radar | /collect/radar-KMPX |
 | weather-live-satellite | /collect/satellite |
 | weather-live-forecast | /collect/forecast |
-| weather-live-nbm-text | /collect/nbm-text |
+| weather-live-hourly | /collect/hourly |
 | weather-live-air-quality | /collect/air-quality |
 
-Airport reports for CURRENT and CLOUDS are checked every two minutes. Forecast checks every five minutes. The NBM collector checks once a minute and publishes hourly NBH and seven-day NBE guidance independently as each becomes available. Page views read saved objects without triggering collection.
+Airport reports for CURRENT and CLOUDS are checked every two minutes. The text forecast checks every five minutes. LAMP collects the previous :30 LAMP run at each :00, with retries for a late bulletin. Page views read saved objects without triggering collection.
 
 ## Operate
 

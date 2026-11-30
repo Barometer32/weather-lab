@@ -13,11 +13,10 @@ from PIL import Image
 
 import app as weather
 from realtime import get_store
-from nbm_text import collect as collect_nbm
 from satellite import PRODUCTS, FRAME_COUNT, page_url, parse_loop, latest_frames, frame_window
 
 app = Flask(__name__)
-locks = {name: threading.Lock() for name in ("radar-KMPX", "satellite", "forecast", "metar-clouds", "air-quality", "nbm-text")}
+locks = {name: threading.Lock() for name in ("radar-KMPX", "satellite", "forecast", "metar-clouds", "air-quality", "hourly")}
 
 
 def collect_radar(store, now):
@@ -168,6 +167,21 @@ def collect_forecast(store, now):
 
 
 
+def collect_lamp_forecast(store, now):
+    from lamp_hourly import SNAPSHOT_KEY, fetch_forecast, iso, latest_cycle
+
+    cycle = latest_cycle(now)
+    previous = store.read_json(SNAPSHOT_KEY)
+    if previous and previous["cycle"] >= iso(cycle):
+        return {"cycle": previous["cycle"], "status": "already prepared"}
+
+    data = fetch_forecast(weather.download, cycle, now)
+    latest = store.read_json(SNAPSHOT_KEY)
+    if not latest or latest["cycle"] < data["cycle"]:
+        store.write_json(SNAPSHOT_KEY, data)
+    return {"cycle": data["cycle"]}
+
+
 @app.get("/healthz")
 def health():
     return jsonify(status="ok")
@@ -178,7 +192,7 @@ def collect(kind):
     jobs = {"radar-KMPX": lambda store, now: collect_radar_site(store, now, "KMPX"),
             "satellite": collect_satellite,
             "forecast": collect_forecast,
-            "nbm-text": collect_nbm,
+            "hourly": collect_lamp_forecast,
             "air-quality": collect_air_quality,
             "metar-clouds": collect_metar_clouds}
     if kind not in jobs:

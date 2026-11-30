@@ -432,29 +432,17 @@ def forecast_api():
         return jsonify(error="The NWS forecast is unavailable. Please try again shortly."), 502
 
 
-@app.get("/api/nbm")
-def nbm_api():
-    from nbm_text import SNAPSHOT, STATIONS, hourly_rows, narrative
+@app.get("/api/hourly")
+def lamp_hourly_api():
+    from lamp_hourly import SNAPSHOT_NAME, view
 
-    now = utcnow()
     try:
-        data = prepared_snapshot(SNAPSHOT, 3 * 3600)
-        if data and data.get("cycle") and data.get("stations") == list(STATIONS):
-            try:
-                reports = prepared_snapshot("metar-clouds", 3600)
-            except ValueError:
-                reports = None
-            history = observation_history(reports.get("observationReports", []), now) if reports else []
-            anchor = datetime.fromisoformat(history[0]["hour"]) if history else None
-            rows = hourly_rows(data, now, anchor)
-            if not rows:
-                return jsonify(error="The Hopkins NBM forecast is waiting for a newer run."), 503, {"Cache-Control": "no-store"}
-            return jsonify(cycle=data["cycle"], checkedAt=data["checkedAt"], stale=data["stale"],
-                           stations=list(STATIONS), hourly=rows,
-                           outlook=narrative(data["hours"], data["extended"], now)), 200, {"Cache-Control": "no-store"}
+        data = prepared_snapshot(SNAPSHOT_NAME, 3600)
+        if data and (result := view(data, utcnow()))["rows"]:
+            return jsonify(result), 200, {"Cache-Control": "no-store"}
     except Exception:
-        app.logger.exception("Prepared Hopkins NBM forecast unavailable")
-    return jsonify(error="The Hopkins NBM forecast is being prepared."), 503, {"Cache-Control": "no-store"}
+        app.logger.exception("Prepared LAMP forecast unavailable")
+    return jsonify(error="The hourly LAMP forecast is being prepared."), 503, {"Cache-Control": "no-store"}
 
 
 @app.get("/api/satellite/<product>")

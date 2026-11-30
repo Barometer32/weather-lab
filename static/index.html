@@ -6,7 +6,7 @@
   <meta name="description" content="Hourly Twin Cities observations, cloud maps, MPX radar, GOES satellite imagery, and the NWS Hopkins forecast.">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/vendor/leaflet.css">
-  <link rel="stylesheet" href="/static/style.css?v=nbm-three-station-v1">
+  <link rel="stylesheet" href="/static/style.css?v=lamp-next-hour-v1">
   <link rel="preload" href="/api/observations" as="fetch" crossorigin="anonymous">
   <script defer src="/static/sun-angle.js?v=expmetar-v1"></script>
   <script defer src="/static/prepared-data.js?v=nws-v1"></script>
@@ -17,11 +17,11 @@
   <script defer src="/static/metar-model.js?v=cloud-strict-spacing-v1"></script>
   <script defer src="/static/metar-views.js?v=clouds-only-v1"></script>
   <script defer src="/static/observations.js?v=observations-v1"></script>
+  <script defer src="/static/lamp-hourly.js?v=lamp-next-hour-v1"></script>
   <script defer src="/static/air-quality-views.js?v=airq-source-hours-v3"></script>
   <script defer src="/static/radar-roads.js?v=primary-roads-option-v1"></script>
   <script defer src="/static/viewport-fit.js?v=viewport-v1"></script>
-  <script defer src="/static/nbm-text.js?v=nbm-hourly-columns-v1"></script>
-  <script defer src="/static/app.js?v=nbm-three-station-v1"></script>
+  <script defer src="/static/app.js?v=lamp-next-hour-v1"></script>
 </head>
 <body>
 <header><div class="header-inner"><a class="brand" href="/">Weather Lab</a></div>
@@ -31,8 +31,8 @@
     <button role="tab" id="tab-radar" aria-selected="false" aria-controls="radar" tabindex="-1">RADAR</button>
     <button role="tab" id="tab-satellite" aria-selected="false" aria-controls="satellite" tabindex="-1">SATELLITE</button>
     <button role="tab" id="tab-forecast" aria-selected="false" aria-controls="forecast" tabindex="-1">FORECAST</button>
+    <button role="tab" id="tab-hourly" aria-selected="false" aria-controls="hourly" tabindex="-1">LAMP</button>
     <button role="tab" id="tab-air-quality" aria-selected="false" aria-controls="air-quality" tabindex="-1">AIR Q</button>
-    <button role="tab" id="tab-nbm" aria-selected="false" aria-controls="nbm" tabindex="-1">NBM</button>
   </nav>
 </header>
 <main>
@@ -101,6 +101,26 @@
   <p class="source">Official National Weather Service point forecast for Hopkins, Minnesota. <a href="https://forecast.weather.gov/MapClick.php?lat=44.9244&amp;lon=-93.414&amp;unit=0&amp;lg=english&amp;FcstType=text&amp;TextType=1" target="_blank" rel="noopener">Open the NWS forecast</a></p>
   </div>
 </section>
+<section id="hourly" role="tabpanel" aria-labelledby="tab-hourly" hidden>
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">NWS LAMP · KMSP · KFCM · KMIC</p>
+      <h1>Hourly forecast</h1>
+      <p id="hourly-cycle">Loading the latest LAMP run…</p>
+    </div>
+    <button class="secondary" id="refresh-hourly">Refresh</button>
+  </div>
+  <p class="notice" id="hourly-status" role="status" hidden></p>
+  <div class="table-wrap" id="hourly-table" role="region" aria-label="Hourly forecast rows" tabindex="0" hidden>
+    <table class="hourly-table" aria-label="Hourly forecast in Central time">
+      <thead><tr>
+        <th scope="col">Hour</th><th scope="col">Temp</th><th scope="col">Dewpoint</th>
+        <th scope="col">Wind</th><th scope="col" title="Blended sky cover with an estimated ceiling where reported">Clouds</th><th scope="col" title="P01 chance of at least 0.01 inches from this hour to the next">Precip.</th>
+      </tr></thead>
+      <tbody id="hourly-rows"></tbody>
+    </table>
+  </div>
+</section>
 <section id="satellite" role="tabpanel" aria-labelledby="tab-satellite" hidden>
   <div class="section-heading"><div><p class="eyebrow">GOES-EAST · CENTRAL MINNESOTA</p><h1>Local satellite</h1></div><button class="secondary" id="refresh-satellite">Refresh images</button></div>
   <div class="satellite-product-row"><label for="satellite-product">View</label><select id="satellite-product"><option value="truecolor" selected>True Color</option><option value="dcphase">Day Cloud Phase</option><option value="ntmicro">NT Microphysics</option></select></div>
@@ -136,30 +156,6 @@
   <div class="page-notes" hidden>
   <p id="airq-status" class="small-note" role="status">Source-hour maps will appear as they become available.</p>
   <p class="source">EPA AirNow AQI contours used by MPCA. Fixed coverage of all Minnesota. Checks at :00 and :30; the slider uses the source data hour. Repeated checks of the same hour do not add history frames. <a href="https://www.pca.state.mn.us/air-water-land-climate/current-air-quality-conditions" target="_blank" rel="noopener">MPCA source map</a></p>
-  </div>
-</section>
-<section id="nbm" role="tabpanel" aria-labelledby="tab-nbm" hidden>
-  <div class="nbm-content">
-    <div class="section-heading">
-      <div><p class="eyebrow">KFCM · KMIC · KMSP · NOAA NBM</p><h1>National Blend of Models</h1></div>
-      <button id="nbm-refresh" class="secondary" type="button">Refresh</button>
-    </div>
-    <p id="nbm-status" role="status">Loading the latest forecast…</p>
-    <div id="nbm-results" hidden>
-      <h2>Next 24 hours</h2>
-      <div class="nbm-hourly-wrap" role="region" aria-label="Scrollable NBM hourly forecast" tabindex="0">
-        <table class="nbm-hourly">
-          <thead><tr><th scope="col">Time</th><th scope="col">Temp</th><th scope="col">Dewpoint</th>
-            <th scope="col">Wind speed</th><th scope="col">Sky cover</th><th scope="col">Ceiling</th>
-            <th scope="col">Precip. chance</th><th scope="col">Precip. amount</th></tr></thead>
-          <tbody id="nbm-hours"></tbody>
-        </table>
-      </div>
-      <p class="nbm-note">Precipitation covers the hour beginning at the listed time. Amounts are liquid equivalent.</p>
-      <h2>Seven-day outlook</h2>
-      <ul id="nbm-outlook" class="nbm-outlook"></ul>
-      <p class="nbm-note"><a href="https://www.weather.gov/mdl/nbm_text" target="_blank" rel="noopener">View NOAA text bulletins</a></p>
-    </div>
   </div>
 </section>
 </main>

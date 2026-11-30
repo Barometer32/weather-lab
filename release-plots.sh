@@ -39,7 +39,7 @@ collector_revision="$(gcloud run services describe weather-collector "${run[@]}"
   python3 -c 'import json,sys; print(next(t["revisionName"] for t in json.load(sys.stdin)["status"]["traffic"] if t.get("tag")==sys.argv[1]))' "$tag")"
 gcloud run services update-traffic weather-collector "${run[@]}" --to-revisions="$collector_revision=100"
 python3 configure_live_jobs.py
-for job in weather-live-metar-clouds weather-live-radar weather-live-satellite weather-live-forecast weather-live-air-quality weather-live-nbm-text; do
+for job in weather-live-metar-clouds weather-live-radar weather-live-satellite weather-live-forecast weather-live-hourly weather-live-air-quality; do
   gcloud scheduler jobs run "$job" "${scheduler[@]}"
 done
 log="$(mktemp /tmp/weather-ready.XXXXXX)"
@@ -56,16 +56,16 @@ web_revision="$(gcloud run services describe weather-lab "${run[@]}" --format=js
 gcloud run services update-traffic weather-lab "${run[@]}" --to-revisions="$web_revision=100"
 gcloud run services update weather-lab "${run[@]}" --min="$warm_min"
 python3 verify_weather_release.py "$site" --all-products
-python3 cleanup_weather_jobs.py --apply --only-job weather-live-nbm
-python3 cleanup_weather_jobs.py --apply --only-job weather-live-hourly
-python3 cleanup_weather_jobs.py --apply --only-job weather-live-nbm-grid
+for job in weather-live-nbm-text weather-live-nbm-grid weather-live-nbm; do
+  python3 cleanup_weather_jobs.py --apply --only-job "$job"
+done
 
-# Remove retired forecast snapshots after their collectors are disabled.
+# Remove only the retired NBM snapshots after their schedules are gone.
 data_bucket="$(gcloud run services describe weather-collector "${run[@]}" --format=json |
   python3 -c 'import json,sys; env=json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env",[]); print(next(e["value"] for e in env if e["name"]=="WEATHER_DATA_BUCKET"))')"
 [[ "$data_bucket" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || { echo 'Could not verify the Weather Lab data bucket.' >&2; exit 1; }
 prepared_objects="$(gcloud storage ls "gs://$data_bucket/live/" --project="$project")"
-for snapshot in nbm.json hourly-lamp-v3.json nbm-grid-hourly.json nbm-grid-outlook.json nbm-grid-progress.json; do
+for snapshot in nbm.json nbm-text.json nbm-text-blend-v1.json nbm-grid-hourly.json nbm-grid-outlook.json nbm-grid-progress.json; do
   object="gs://$data_bucket/live/$snapshot"
   if grep -Fxq -- "$object" <<< "$prepared_objects"; then
     gcloud storage rm "$object" --project="$project"
