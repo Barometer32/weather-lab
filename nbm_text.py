@@ -1,6 +1,7 @@
 """Operational NBM text guidance blended across three Twin Cities airports."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import logging
 from math import floor
 import re
 from urllib.error import HTTPError
@@ -16,6 +17,7 @@ KEY = f"live/{SNAPSHOT}.json"
 ONE_HOUR = timedelta(hours=1)
 HEADER = re.compile(rb"^\s*(KFCM|KMIC|KMSP)\s+NBM\s+(?:V[\d.]+\s+)?(NBH|NBE) GUIDANCE\s+(\d\d/\d\d/\d{4})\s+(\d{4}) UTC")
 WINDOW = 128 * 1024
+logger = logging.getLogger(__name__)
 
 
 def iso(value):
@@ -38,7 +40,7 @@ def available(cycle):
     query = urlencode({"list-type": 2, "prefix": file_prefix(cycle)})
     with open_source("?" + query) as response:
         keys = {item.text for item in ElementTree.fromstring(response.read(32_001)).iterfind(".//{*}Key")}
-    return all(file_key(cycle, kind) in keys for kind in KINDS)
+    return {kind for kind in KINDS if file_key(cycle, kind) in keys}
 
 
 def read_cards(lines, cycle, kind, *, stations=STATIONS, offset=0):
@@ -192,30 +194,60 @@ def forward_hours(rows):
 
 def collect(store, now):
     previous = store.read_json(KEY) or {}
-    cycle = (now - timedelta(minutes=25)).replace(minute=0, second=0, microsecond=0)
+    cycle = now.replace(minute=0, second=0, microsecond=0)
+    published = published_cycles(previous)
+    ready = {}
     for offset in range(4):
         candidate = cycle - ONE_HOUR * offset
-        if iso(candidate) <= previous.get("cycle", ""):
+        wanted = {kind for kind in KINDS if kind not in ready and iso(candidate) > published[kind]}
+        if not wanted:
             break
-        if not available(candidate):
-            continue
-        hints = previous.get("offsets", {})
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            hourly, extended = pool.map(lambda kind: fetch_bulletin(candidate, kind, hints.get(kind, {})), KINDS)
-        hours = forward_hours(blend_bulletin(hourly[0], "NBH"))
+        ready.update(dict.fromkeys(wanted & available(candidate), candidate))
+    if not ready:
+        return {"cycle": previous.get("cycle"), "status": "waiting for a newer station bulletin"}
+
+    updates = {}
+    with ThreadPoolExecutor(max_workers=len(ready)) as pool:
+        downloads = {kind: pool.submit(fetch_bulletin, candidate, kind, previous.get("offsets", {}).get(kind, {}))
+                     for kind, candidate in ready.items()}
+        for kind, download in downloads.items():
+            try:
+                cards, offsets = download.result()
+                updates[kind] = (iso(ready[kind]), blend_bulletin(cards, kind), offsets)
+            except (OSError, ValueError):
+                logger.exception("Could not prepare %s bulletin for %s", kind, ready[kind])
+    if not updates:
+        raise ValueError("New NBM bulletins could not be prepared")
+    return save_updates(store, now, updates)
+
+
+def published_cycles(snapshot):
+    hourly = snapshot.get("cycle", "")
+    extended = snapshot.get("extendedCycle", hourly if snapshot.get("extended") else "")
+    return {"NBH": hourly, "NBE": extended}
+
+
+def save_updates(store, now, updates):
+    latest = store.read_json(KEY) or {}
+    published = published_cycles(latest)
+    changes = {kind: update for kind, update in updates.items() if update[0] > published[kind]}
+    result = {**latest, "stations": list(STATIONS), "offsets": dict(latest.get("offsets", {}))}
+    if "NBH" in changes:
+        stamp, rows, offsets = changes["NBH"]
+        hours = forward_hours(rows)
         # Preserve the overlapping current-hour forecast when CURRENT is still
         # awaiting the latest observation and the new bulletin starts at lead 1.
-        preceding = {stamp: row for stamp, row in previous.get("hours", {}).items()
-                     if iso(candidate) <= stamp < min(hours)}
-        result = {"stations": list(STATIONS), "checkedAt": iso(now), "cycle": iso(candidate),
-                  "hours": {**preceding, **hours},
-                  "extended": blend_bulletin(extended[0], "NBE"),
-                  "offsets": {"NBH": hourly[1], "NBE": extended[1]}}
-        latest = store.read_json(KEY) or {}
-        if latest.get("cycle", "") <= result["cycle"]:
-            store.write_json(KEY, result)
-        return {"cycle": max(latest.get("cycle", ""), result["cycle"]), "stations": list(STATIONS)}
-    return {"cycle": previous.get("cycle"), "status": "waiting for a newer station bulletin"}
+        preceding = {hour: row for hour, row in latest.get("hours", {}).items() if stamp <= hour < min(hours)}
+        result.update(cycle=stamp, checkedAt=iso(now), hours={**preceding, **hours},
+                      extendedCycle=published["NBE"], extended=latest.get("extended", {}))
+        result["offsets"]["NBH"] = offsets
+    if "NBE" in changes:
+        stamp, rows, offsets = changes["NBE"]
+        result.update(extendedCycle=stamp, extended=rows)
+        result["offsets"]["NBE"] = offsets
+    if changes:
+        store.write_json(KEY, result)
+    return {"cycle": result.get("cycle"), "stations": list(STATIONS)}
 
 
 def hourly_rows(data, now, observation_hour=None):

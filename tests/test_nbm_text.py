@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
-from unittest.mock import patch
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -36,6 +36,13 @@ def forecast_hours():
 
 def test_three_station_average_and_ending_precipitation_hour():
     data = {"hours": forecast_hours()}
+    same_cycle = nbm.hourly_rows(data, CYCLE, CYCLE)
+    assert len(same_cycle) == 24
+    assert same_cycle[-1]["time"] == nbm.iso(CYCLE + 24 * nbm.ONE_HOUR)
+    assert same_cycle[-1]["endTime"] == nbm.iso(CYCLE + 25 * nbm.ONE_HOUR)
+    assert same_cycle[-1]["precip"] == 28
+    assert same_cycle[-1]["amount"] == pytest.approx(.28)
+
     rows = nbm.hourly_rows(data, NOW, NOW)
     assert len(rows) == 24
     assert rows[0]["time"] == "2026-11-29T16:00:00Z"
@@ -45,6 +52,39 @@ def test_three_station_average_and_ending_precipitation_hour():
     assert rows[0]["amount"] == pytest.approx(.06)
     assert rows[-1]["precip"] is None and rows[-1]["amount"] is None
     assert nbm.hourly_rows(data, NOW, NOW - nbm.ONE_HOUR)[0]["time"] == nbm.iso(NOW)
+
+
+def test_collector_publishes_hourly_before_extended_and_updates_extended_later():
+    prior_cycle = nbm.iso(CYCLE - nbm.ONE_HOUR)
+    old_outlook = {"old": {}}
+    new_outlook = {"new": {}}
+    store = Mock()
+    snapshots = [{"cycle": prior_cycle, "extended": old_outlook}]
+    store.read_json.side_effect = lambda key: snapshots[-1]
+    store.write_json.side_effect = lambda key, value: snapshots.append(value)
+    cards = {
+        station: nbm.parse_card(hourly_bulletin(station, 0).decode().splitlines()[1:], CYCLE, "NBH")
+        for station in nbm.STATIONS
+    }
+
+    with patch.object(nbm, "available", return_value={"NBH"}), \
+         patch.object(nbm, "fetch_bulletin", return_value=(cards, {})) as download:
+        nbm.collect(store, CYCLE)
+        download.assert_called_once_with(CYCLE, "NBH", {})
+    hourly = snapshots[-1]
+    assert hourly["cycle"] == nbm.iso(CYCLE)
+    assert hourly["extendedCycle"] == prior_cycle
+    assert hourly["extended"] == old_outlook
+
+    with patch.object(nbm, "available", return_value={"NBH", "NBE"}), \
+         patch.object(nbm, "fetch_bulletin", return_value=({}, {})) as download, \
+         patch.object(nbm, "blend_bulletin", return_value=new_outlook):
+        nbm.collect(store, CYCLE + timedelta(minutes=6))
+        download.assert_called_once_with(CYCLE, "NBE", {})
+    updated = snapshots[-1]
+    assert updated["extended"] == new_outlook
+    assert updated["cycle"] == updated["extendedCycle"] == hourly["cycle"]
+    assert updated["hours"] == hourly["hours"] and updated["checkedAt"] == hourly["checkedAt"]
 
 
 def test_range_cutoff_does_not_accept_a_partial_station_card():

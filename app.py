@@ -439,7 +439,7 @@ def nbm_api():
     now = utcnow()
     try:
         data = prepared_snapshot(SNAPSHOT, 3 * 3600)
-        if data and data.get("stations") == list(STATIONS):
+        if data and data.get("cycle") and data.get("stations") == list(STATIONS):
             try:
                 reports = prepared_snapshot("metar-clouds", 3600)
             except ValueError:

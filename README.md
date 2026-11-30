@@ -28,7 +28,7 @@ GitHub branch: `rtmetar-default-20261111`.
 | weather-live-nbm-text | /collect/nbm-text |
 | weather-live-air-quality | /collect/air-quality |
 
-Airport reports for CURRENT and CLOUDS are checked every two minutes. Forecast checks every five minutes. The NBM collector checks for new hourly NBH and NBE text bulletins together. Page views read saved objects without triggering collection.
+Airport reports for CURRENT and CLOUDS are checked every two minutes. Forecast checks every five minutes. The NBM collector checks once a minute and publishes hourly NBH and seven-day NBE guidance independently as each becomes available. Page views read saved objects without triggering collection.
 
 ## Operate
 
