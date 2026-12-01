@@ -8,7 +8,7 @@ GitHub branch: `rtmetar-default-20261111`.
 ## Current pages
 
 - **CURRENT** opens first and shows the hourly temperature, dewpoint and wind averages for KMSP, KFCM and KMIC, plus the live Hopkins sun angle. The last 12 hours show only hours with complete reports from all three airports. The observations reuse the existing hourly collector.
-- **CLOUDS** has its own tab. It shows each eligible airport's sky cover and lowest broken or overcast ceiling, prioritizing KMSP, KFCM and KMIC followed by KSTP where markers crowd. The placement keeps station symbols and ceiling labels clear of one another.
+- **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.
 - **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets.

@@ -5,17 +5,17 @@ const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,element());return 
 // Generic airports exercise the individual CLOUDS display.
 const stations=[{station:'KAAA',lat:3,lon:1,time:'2026-10-24T17:53:00Z',reportType:'METAR',tempF:71,dewpointF:50,wind:{speedMph:7,direction:270},layers:[{cover:'BKN',baseFtAGL:2700}]},{station:'KNEAR',lat:3.01,lon:1,time:'2026-10-24T17:53:00Z',reportType:'METAR',tempF:70,dewpointF:49,wind:{speedMph:0},layers:[{cover:'CLR',baseFtAGL:null}]},{station:'KBBB',lat:9,lon:2,time:'2026-10-24T17:53:00Z',reportType:'METAR',tempF:72,dewpointF:51,wind:{speedMph:10,direction:225},layers:[{cover:'OVC',baseFtAGL:25000}]}];
 let data={checkedAt:'2026-10-24T18:01:00Z',serverTime:'2026-10-24T18:02:00Z',history:Array.from({length:12},(_,i)=>({hour:new Date(Date.UTC(2026,9,24,7+i)).toISOString(),stations:stations.map(s=>({...s,tempF:i===0?100:s.tempF}))}))};
-let reads=0,fail=false,shown=[],zoomed=false,fullConfig,subscriber,created=0,footprints=0;const callbacks={};
+let reads=0,fail=false,shown=[],zoomed=false,fullConfig,subscriber,created=0;const callbacks={};
 const map={setView(){return this;},fitBounds(){return this;},getSize(){return{x:1000,y:700};},on(name,fn){callbacks[name]=fn;},latLngToContainerPoint([lat,lon]){return{x:zoomed?(lat-3)*10000+100:lat*50,y:lon*50};},invalidateSize(){}};
 const context={window:{WeatherPrepared:{read:async(url)=>{reads++;if(fail)throw Error('Unavailable');return data;},subscribe(url,fn){if(url==='/api/station-plots?view=loop')subscriber=fn;}},WeatherFullscreen:{attach(c){fullConfig=c;}},WeatherSun:{sync(){}},addEventListener(){}},document:{getElementById:get,createElement:element,hidden:false},Intl,Math,Date,Number,Map,Set,setTimeout(){},setInterval(){},L:{map:()=>map,tileLayer:()=>({addTo(){}}),layerGroup:()=>({addTo(){return this;},clearLayers(){throw Error("Do not rebuild every marker on zoom");},removeLayer(marker){shown=shown.filter(s=>s!==marker);}}),divIcon:x=>x,marker:(position,config)=>{created++;return{position,...config,bindPopup(popup){this.popup=popup;return this;},addTo(){shown.push(this);return this;},setIcon(icon){this.icon=icon;return this;},setLatLng(position){this.position=position;return this;},setPopupContent(popup){this.popup=popup;return this;}};}}};
-vm.runInNewContext(fs.readFileSync('static/metar-model.js','utf8'),context);const footprint=context.window.WeatherStationModel.cloudFootprint;context.window.WeatherStationModel.cloudFootprint=s=>{footprints++;return footprint(s);};for(const path of ['static/metar-views.js'])vm.runInNewContext(fs.readFileSync(path,'utf8'),context);
+for(const path of ['static/metar-model.js','static/metar-views.js'])vm.runInNewContext(fs.readFileSync(path,'utf8'),context);
 const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=>s.title.split(' · ')[0]);
 (async()=>{
  context.window.WeatherMetars.select('clouds');await flush();
- assert.equal(shown.length,2,'Neighboring cloud plots cannot overlap');
+ assert.equal(shown.length,3,'Close neighboring cloud plots are both visible');
  assert.equal(reads,1);assert.equal(get('metar-timeline').max,'3');assert.equal(fullConfig.surfaceId,'metar-surface');
- const firstMarker=shown[0],initialFootprints=footprints;
- callbacks.moveend();assert.equal(created,2,'Existing markers survive map movement');assert.equal(shown[0],firstMarker);assert.equal(footprints,initialFootprints,'Four-frame footprints are cached until new data arrives');
+ const firstMarker=shown[0];
+ callbacks.moveend();assert.equal(created,3,'Existing markers survive map movement');assert.equal(shown[0],firstMarker);
  const svg=shown[0].icon.html;
  assert.match(svg,/plot-sky/);
  assert.doesNotMatch(svg,/plot-temp|wind-barb/);
@@ -24,16 +24,16 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=
  assert.match(popup,/Temperature: 71.0°F/);assert.match(popup,/Dewpoint: 50.0°F/);assert.match(popup,/Wind: 7 mph from 270°/);assert.match(popup,/BKN: 2,700 ft AGL/);
  get('metar-timeline').events.input({target:{value:'2'}});const before=ids();
  get('metar-timeline').events.input({target:{value:'0'}});assert.deepEqual(ids(),before,'History label changes keep density stable');assert.equal(reads,1,'Slider does not fetch source data');
- zoomed=true;callbacks.movestart();const duringMotion=created;get('metar-timeline').events.input({target:{value:'1'}});assert.equal(created,duringMotion,'No plot rebuild during a zoom gesture');callbacks.moveend();assert.ok(ids().includes('KNEAR'),'Zoom reveals nearby eligible airports');zoomed=false;
+ zoomed=true;callbacks.movestart();const duringMotion=created;get('metar-timeline').events.input({target:{value:'1'}});assert.equal(created,duringMotion,'No plot rebuild during a zoom gesture');callbacks.moveend();assert.ok(ids().includes('KNEAR'),'The close neighbor stays visible when zoomed in');zoomed=false;
  get('metar-timeline').events.input({target:{value:'1'}});const hour=get('metar-time').textContent;
  data={...data,history:data.history.slice(1).concat({...data.history[11],hour:'2026-10-24T19:00:00Z'})};subscriber(data);assert.equal(get('metar-timeline').value,'0');assert.equal(get('metar-time').textContent,hour.replace('2/4','1/4'));
  const kept=ids();fail=true;get('refresh-metar').events.click();await flush();assert.deepEqual(ids(),kept);assert.match(get('metar-status').textContent,/Previous reports retained/);
  fail=false;
  context.window.WeatherMetars.select('clouds');await flush();
- assert.deepEqual(ids(),['KAAA','KBBB'],'cloud circles and heights use nonoverlapping boxes');
+ assert.deepEqual(ids().sort(),['KAAA','KBBB','KNEAR'],'Overlapping stations remain visible after a refresh');
  for(const marker of shown){
   assert.match(marker.icon.html,/class="plot-sky"/);
-  assert.match(marker.icon.html,/class="plot-ceiling" x="20" y="12" text-anchor="start"/);
+  if(!marker.title.startsWith('KNEAR'))assert.match(marker.icon.html,/class="plot-ceiling" x="20" y="12" text-anchor="start"/);
   assert.doesNotMatch(marker.icon.html,/plot-temp|wind-barb/);
  }
  zoomed=true;callbacks.moveend();
@@ -61,8 +61,8 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=
  let roomy=false;map.latLngToContainerPoint=([lat,lon])=>({x:lat===13?600:lat===13.01?(roomy?800:610):lat*40,y:lat>=13?500:lon*50});
  data={...data,history:data.history.slice(-4).map(frame=>({...frame,stations:[...stations,stp,sgs]}))};subscriber(data);
  context.window.WeatherMetars.select('clouds');await flush();
- assert.ok(ids().includes('KSTP')&&!ids().includes('KSGS'),'CLOUDS also favors KSTP');
- roomy=true;callbacks.moveend();assert.ok(ids().includes('KSTP')&&ids().includes('KSGS'),'KSGS returns when zoom creates room');
+ assert.ok(ids().includes('KSTP')&&ids().includes('KSGS'),'Both neighboring airports show in a crowded viewport');
+ roomy=true;callbacks.moveend();assert.ok(ids().includes('KSTP')&&ids().includes('KSGS'),'Both airports stay visible when zoom creates room');
 
  const fcm={...stations[0],station:'KFCM',lat:21,lon:1,layers:[{cover:'BKN',baseFtAGL:10000}]};
  const msp={...stations[0],station:'KMSP',lat:22,lon:1};
@@ -73,7 +73,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=
  assert.ok(ids().includes('KFCM')&&ids().includes('KMSP'),'Both priority plots fit when their labels clear the neighboring circle');
  assert.match(shown.find(marker=>marker.title.startsWith('KFCM')).icon.html,/>10<\/text>/);
  fcmX+=6;callbacks.moveend();
- assert.ok(ids().includes('KMSP')&&!ids().includes('KFCM'),'Even a small label overlap keeps the higher-priority plot');
+ assert.ok(ids().includes('KMSP')&&ids().includes('KFCM'),'An overlapping ceiling label does not hide either airport');
 
  const stpNearby={...stp,lat:23};
  let stpX=226;
@@ -85,10 +85,10 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=
  for(const [frame,height] of [[2,9],[3,10]]){
    get('metar-timeline').events.input({target:{value:String(frame)}});
    assert.ok(ids().includes('KMSP'));
-   assert.equal(ids().includes('KSTP'),height===9,'KSTP only shows while KMSP’s ceiling label leaves enough room');
+   assert.ok(ids().includes('KSTP'),'KSTP still shows when KMSP’s ceiling label widens');
    assert.match(shown.find(marker=>marker.title.startsWith('KMSP')).icon.html,new RegExp(`>${height}</text>`));
  }
  stpX=233;callbacks.moveend();
- assert.ok(ids().includes('KMSP')&&ids().includes('KSTP'),'KSTP returns when there is room for the two-digit ceiling');
- console.log('METAR CLOUDS passed: exact anchors, collision spacing, stable timeline, zoom and refresh retention.');
+ assert.ok(ids().includes('KMSP')&&ids().includes('KSTP'),'Both stations stay visible when the labels have more room');
+ console.log('METAR CLOUDS passed: exact anchors, overlapping stations, stable timeline, zoom and refresh retention.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

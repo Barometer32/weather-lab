@@ -32,7 +32,10 @@ function history(patterns=masks){return {checkedAt:'2026-11-01T14:10:00Z',histor
  for(let i=0;i<4;i++){v.frame(i);assert.ok(v.ids().length,'A wholly missing source hour cannot erase the last usable loop');}
  const short=history({KSTEADY:'111111111111'});short.history=short.history.slice(-3);v.adopt(short);assert.ok(v.ids().length,'An incomplete response retains the already displayed loop');
  const neighbor=history({KAAA:'111111110111',KZZZ:'111111111111'});for(const f of neighbor.history)for(const s of f.stations)s.lat=5;
- v.adopt(neighbor);for(let i=0;i<4;i++){v.frame(i);assert.deepEqual(v.ids(),['KZZZ'],'A fixed reservation prefers the steady neighbor when overlapping stations tie in priority');}
+ v.adopt(neighbor);for(let i=0;i<4;i++){
+  v.frame(i);
+  assert.deepEqual(v.ids(),i===0?['KZZZ']:['KAAA','KZZZ'],'Coincident stations both render when the selected hour has both reports');
+ }
  assert.ok(neighbor.history[9].stations.some(s=>s.station==='KAAA'),'Original reports remain intact');
  // Ordinary airports still retain independent hourly eligibility.
  const regional=Object.fromEntries(['KCHECK','KCHECK2','KCHECK3',...Array.from({length:97},(_,i)=>'K'+String(i).padStart(3,'0'))].map(id=>[id,'111111111111']));
@@ -63,5 +66,5 @@ function history(patterns=masks){return {checkedAt:'2026-11-01T14:10:00Z',histor
  const noHistory=viewer();await noHistory.load({...history(regional),history:pending.history.slice(-3)});
  assert.match(noHistory.label,/Hourly history recovering/,'Cold start without a usable loop is explicit');
  assert.equal(rolling.reads,1,'Readiness uses downloaded data without new source calls');
- console.log('Four-frame METAR playback passed: independent CLOUDS hourly reports, rolling readiness, collision space and no extra downloads.');
+ console.log('Four-frame METAR playback passed: independent CLOUDS hourly reports, rolling readiness, overlapping stations and no extra downloads.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

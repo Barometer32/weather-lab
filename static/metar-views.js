@@ -3,10 +3,9 @@
 window.WeatherMetars = (() => {
   const el=id=>document.getElementById(id),model=window.WeatherStationModel;
   const time=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
-  let map,markers,data,index=0,followLatest=true,moving=false,sites=[],wantedHour=null;
+  let map,markers,data,index=0,followLatest=true,moving=false,defaultSites=[],wantedHour=null;
   const historyHours=4;
   const preferred=["KMSP","KFCM","KMIC"];
-  const secondary=["KSTP"];
   let busy=false,sourceData;
   const plotCache=new WeakMap();
   const cloudAvailable=station=>["CLR","SKC","NSC","NCD","CAVOK","FEW","SCT","BKN","OVC","VV"].includes(model.skyCode(station))&&model.cloudPlotLabel(station)!=="?";
@@ -15,7 +14,7 @@ window.WeatherMetars = (() => {
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
   function reset(){
     if(!map)return;
-    const view=window.WeatherDefaultViews?.savedMetar?.("clouds")||window.WeatherDefaultViews?.metar(sites,map.getSize(),preferred)||{center:[44.945,-93.343],zoom:9};
+    const view=window.WeatherDefaultViews?.savedMetar?.("clouds")||window.WeatherDefaultViews?.metar(defaultSites,map.getSize(),preferred)||{center:[44.945,-93.343],zoom:9};
     map.setView(view.center,view.zoom,{animate:false});
   }
   function init(){
@@ -40,66 +39,26 @@ window.WeatherMetars = (() => {
     }
     return null;
   }
-  function prepareSpacing(){
-    // Index each hour independently. A missing report in one hour must not
-    // remove the airport from another hour where it has usable data.
-    const reports=data.history.map(frame=>frame.stations.filter(cloudAvailable));
+  function prepareDefaultSites(){
+    // Keep the default zoom calculation based on the full label widths of the
+    // three metro airports across the loop. Rendering does not use this fit.
     const bySite=new Map();
-    for(const [index,stations] of reports.entries())for(const station of stations){
-      const old=bySite.get(station.station),frames=old?.frames||Array.from({length:data.history.length},()=>[]);
+    for(const frame of data.history)for(const station of frame.stations){
+      if(!preferred.includes(station.station)||!cloudAvailable(station))continue;
+      const old=bySite.get(station.station);
       const f=model.cloudFootprint(station);
-      frames[index]=[f];
-      bySite.set(station.station,{station,frames,
+      bySite.set(station.station,{station,
         f:old?{left:Math.min(old.f.left,f.left),right:Math.max(old.f.right,f.right),top:Math.min(old.f.top,f.top),bottom:Math.max(old.f.bottom,f.bottom)}:f});
     }
-    const rank=s=>{
-      const i=preferred.indexOf(s.station);return i<0?preferred.length+(secondary.includes(s.station)?0:1):i;
-    };
-    sites=[...bySite.values()].sort((a,b)=>rank(a.station)-rank(b.station)||a.station.station.localeCompare(b.station.station));
+    defaultSites=[...bySite.values()];
   }
   function visible(stations){
-    const size=map.getSize(),point=s=>map.latLngToContainerPoint([s.lat,s.lon]);
-    const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
-    const shift=(b,p)=>({...b,left:p.x+b.left,right:p.x+b.right,top:p.y+b.top,bottom:p.y+b.bottom});
-    const candidates=[];
-    for(const {station,f,frames} of sites){
-      if(!frames[index].length)continue;
-      const p=point(station);if(p.x<0||p.y<0||p.x>size.x||p.y>size.y)continue;
-      const boxes=frames[index].map(b=>shift(b,p));
-      candidates.push({id:station.station,bounds:shift(f,p),boxes,
-        reportHours:frames.filter(boxes=>boxes.length).length,conflicts:new Set()});
-    }
-    for(let i=0;i<candidates.length;i++)for(let j=0;j<i;j++){
-      const a=candidates[i],b=candidates[j];
-      if(!overlap(a.bounds,b.bounds))continue;
-      if(a.boxes.some(x=>b.boxes.some(y=>overlap(x,y)))){
-        a.conflicts.add(b);b.conflicts.add(a);
-      }
-    }
-    const keep=new Set(),remaining=new Set(candidates);
-    const take=site=>{keep.add(site.id);remaining.delete(site);for(const other of site.conflicts)remaining.delete(other);};
-    const focus=preferred;
-    const primary=focus.map(id=>candidates.find(s=>s.id===id)).filter(Boolean);
-    // Prefer the largest nonoverlapping subset of the priority locations.
-    let best=[];
-    for(let mask=0;mask<2**primary.length;mask++){
-      const subset=primary.filter((_,i)=>mask&(1<<i));
-      if(subset.length<=best.length||subset.some((a,i)=>subset.slice(0,i).some(b=>a.conflicts.has(b))))continue;
-      best=subset;
-    }
-    for(const site of best)take(site);
-    for(const site of candidates)if(!focus.includes(site.id)&&primary.some(core=>core.conflicts.has(site)))remaining.delete(site);
-    for(const id of secondary){const site=[...remaining].find(s=>s.id===id);if(site)take(site);}
-    // Fill remaining gaps with the least-conflicting stations first.
-    while(remaining.size){
-      let best,degree=Infinity;
-      for(const site of remaining){
-        let count=0;for(const other of site.conflicts)if(remaining.has(other))count++;
-        if(count<degree||count===degree&&site.reportHours>(best?.reportHours||0)){best=site;degree=count;}
-      }
-      take(best);
-    }
-    return stations.filter(s=>keep.has(s.station));
+    const size=map.getSize();
+    return stations.filter(station=>{
+      if(!cloudAvailable(station))return false;
+      const point=map.latLngToContainerPoint([station.lat,station.lon]);
+      return point.x>=0&&point.y>=0&&point.x<=size.x&&point.y<=size.y;
+    });
   }
 
   function render(){
@@ -157,7 +116,7 @@ window.WeatherMetars = (() => {
     if(data&&Date.parse(history.at(-1).hour)<Date.parse(data.history.at(-1).hour))return;
     const selected=data?.history[index]?.hour||wantedHour;
     sourceData=next;data={...next,history};
-    prepareSpacing();
+    prepareDefaultSites();
     const restored=!followLatest&&selected?data.history.findIndex(f=>f.hour===selected):-1;
     index=restored>=0?restored:followLatest?data.history.length-1:0;
     render();

@@ -12,11 +12,11 @@ module.exports=function viewer(data,{width=375,height=560,zoom=9,center=[44.945,
  for(const path of ['static/metar-model.js',codePath])vm.runInNewContext(fs.readFileSync(path,'utf8'),context);
  const flush=()=>new Promise(setImmediate);
  return {get,reads,marker:id=>shown.get(id),ids:()=>[...shown.keys()].sort(),
+  inViewport(station){const p=point([station.lat,station.lon]);return p.x>=0&&p.y>=0&&p.x<=width&&p.y<=height;},
   async load(){context.window.WeatherMetars.select('clouds');await flush();},
   async mode(value){context.window.WeatherMetars.select(value);await flush();},
   frame(value){get('metar-timeline').events.input({target:{value:String(value)}});},
   zoom(value){zoom=value;events.moveend();},
-  snapshot(){return [...shown].sort(([a],[b])=>a.localeCompare(b)).map(([id,m])=>({id,position:Array.from(m.position),icon:m.icon,popup:m.popup.children.map(n=>n.textContent)}));},
   adoptMap(next){data=next;for(const f of subscribers.get('/api/station-plots?view=loop')||[])f(next);},
   async refresh(){get('refresh-metar').events.click();await flush();}
  };
