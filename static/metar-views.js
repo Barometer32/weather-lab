@@ -6,6 +6,7 @@ window.WeatherMetars = (() => {
   const endpoint="/api/station-plots?view=loop";
   const historyHours=4,preferred=["KMSP","KFCM","KMIC"];
   const plotPriority=["KMSP","KMIC","KFCM"];
+  const plotExclusions=new Set(["KSGS","KANE"]);
   const regionalView=[[43.68,-95.4],[46.85,-92.18]];
   const windPlotOptions={dot:true,mphBarbs:true,compact:true};
   const cloudAvailable=station=>["CLR","SKC","NSC","NCD","CAVOK","FEW","SCT","BKN","OVC","VV"].includes(model.skyCode(station))&&model.cloudPlotLabel(station)!=="?";
@@ -21,7 +22,7 @@ window.WeatherMetars = (() => {
     }));
   }
   function spacePlots(stations,map){
-    const candidates=stations.map(station=>{
+    const candidates=stations.filter(station=>!plotExclusions.has(station.station)).map(station=>{
       const {x,y}=map.latLngToContainerPoint([station.lat,station.lon]);
       const boxes=model.combinedCollisionBoxes(station,windPlotOptions).map(box=>({
         left:x+box.left,right:x+box.right,top:y+box.top,bottom:y+box.bottom,kind:box.kind,
@@ -36,8 +37,10 @@ window.WeatherMetars = (() => {
       const group=metro.filter((_,index)=>bits&(1<<index));
       if(group.length>selected.length&&group.every((plot,i)=>group.slice(0,i).every(other=>!plotsCollide(plot,other))))selected=group;
     }
+    const stPaul=candidates.find(plot=>plot.station.station==="KSTP");
+    if(stPaul&&!selected.some(other=>plotsCollide(stPaul,other)))selected.push(stPaul);
     for(const plot of candidates){
-      if(!metro.includes(plot)&&!selected.some(other=>plotsCollide(plot,other)))selected.push(plot);
+      if(plot!==stPaul&&!metro.includes(plot)&&!selected.some(other=>plotsCollide(plot,other)))selected.push(plot);
     }
     return selected.map(plot=>plot.station);
   }

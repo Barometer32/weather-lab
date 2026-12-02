@@ -98,11 +98,13 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=
  const overlap={...regional,station:'KZZZ',lat:27};
  const metro={...msp,station:'METRO',tempF:40,isMetro:true};
  const special={...msp,station:'KSPE',lat:28,reportType:'SPECI'};
- const positions=new Map([[24,500],[27,500],[28,600]]);
+ const ane={...msp,station:'KANE',lat:29};
+ const positions=new Map([[24,500],[27,500],[28,600],[sgs.lat,650],[ane.lat,750]]);
  map.latLngToContainerPoint=([lat])=>({x:positions.get(lat)??200,y:200});
  data={...data,history:data.history.map((frame,i)=>({...frame,stations:[
-   neighbor,regional,{...msp,tempF:31+i,dewpointF:23},fcm,mic,overlap,metro,special,
+   neighbor,regional,{...msp,tempF:31+i,dewpointF:23},fcm,mic,overlap,metro,special,stpNearby,sgs,ane,
  ]}))};subscriber(data);
+ assert.ok(ids().includes('KSGS')&&ids().includes('KANE'),'The METAR exclusions stay visible in CLOUDS');
  context.window.WeatherMetars.select('metar');await flush();
  const plots=()=>shown.filter(marker=>marker.icon.html.includes('combined-station-plot'));
  const plotted=id=>plots().find(marker=>marker.title.startsWith(id+' ·'));
@@ -113,8 +115,12 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=
  assert.match(plotted('KMSP').icon.html,/wind-barb/);
 
  positions.set(21,100);positions.set(25,300);positions.set(26,400);positions.set(27,550);
+ positions.set(stpNearby.lat,400);
  callbacks.moveend();
- assert.deepEqual(plotIds(),['KAAA','KFCM','KMIC','KMSP','KREG','KZZZ'],'Zooming in reveals every eligible airport when the symbols have room');
+ assert.deepEqual(plotIds(),['KFCM','KMIC','KMSP','KREG','KSTP','KZZZ'],'KSTP wins a collision with a regular station, and the exclusions stay hidden');
+ positions.set(stpNearby.lat,340);
+ callbacks.moveend();
+ assert.deepEqual(plotIds(),['KAAA','KFCM','KMIC','KMSP','KREG','KSTP','KZZZ'],'Zooming in reveals every eligible airport when the symbols have room');
  assert.match(plotted('KMIC').popup.children[0].textContent,/Crystal \(KMIC\)/);
  assert.deepEqual(Array.from(plotted('KFCM').position),[21,1]);
  get('metar-plots-timeline').events.input({target:{value:'0'}});
