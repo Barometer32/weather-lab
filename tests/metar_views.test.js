@@ -91,4 +91,26 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=
  stpX=233;callbacks.moveend();
  assert.ok(ids().includes('KMSP')&&ids().includes('KSTP'),'Both stations stay visible when the labels have more room');
  console.log('METAR CLOUDS passed: exact anchors, overlapping stations, stable timeline, zoom and refresh retention.');
+
+ const mic={...msp,station:'KMIC',name:'Crystal',tempF:25,dewpointF:17};
+ const regional={...msp,station:'KREG',lat:24,lon:2,tempF:14,dewpointF:6,layers:[]};
+ const metro={...msp,station:'METRO',tempF:40,isMetro:true};
+ const special={...msp,station:'KSPE',reportType:'SPECI'};
+ // All stations share a projected point in this fixture, including the three core airports.
+ data={...data,history:data.history.map((frame,i)=>({...frame,stations:[
+   {...msp,tempF:31+i,dewpointF:23},fcm,mic,regional,metro,special,
+ ]}))};subscriber(data);
+ context.window.WeatherMetars.select('metar');await flush();
+ const plots=()=>shown.filter(marker=>marker.icon.html.includes('combined-station-plot'));
+ const plotted=id=>plots().find(marker=>marker.title.startsWith(id+' ·'));
+ assert.deepEqual(plots().map(marker=>marker.title.split(' · ')[0]).sort(),['KFCM','KMIC','KMSP','KREG']);
+ assert.match(plotted('KMSP').icon.html,/class="plot-temp"[^>]*>34<\/text>/);
+ assert.match(plotted('KMSP').icon.html,/class="plot-dew"[^>]*>23<\/text>/);
+ assert.match(plotted('KMSP').icon.html,/wind-barb/);
+ assert.match(plotted('KMIC').popup.children[0].textContent,/Crystal \(KMIC\)/);
+ assert.deepEqual(Array.from(plotted('KFCM').position),[21,1]);
+ get('metar-plots-timeline').events.input({target:{value:'0'}});
+ assert.match(plotted('KMSP').icon.html,/class="plot-temp"[^>]*>31<\/text>/);
+ assert.equal(get('metar-timeline').value,'3','The CLOUDS timeline is independent of METAR PLOTS');
+ console.log('METAR PLOTS passed: original symbols, individual station readings, independent timeline and overlapping airports.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

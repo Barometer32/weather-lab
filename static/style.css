@@ -255,9 +255,9 @@ body.map-expanded { overflow:hidden; overscroll-behavior:none; }
 .plot-sky-unknown { fill:#111; font:800 9px system-ui,sans-serif; stroke:none !important; }
 
 
-/* One METAR surface shared by all four isolated products. */
-#metar-map { height:clamp(540px,70dvh,680px); min-height:360px; background:white; z-index:0; }
-@media (max-width:600px) { #metar-map { height:clamp(400px,64dvh,620px); } }
+/* METAR and cloud map surfaces. */
+:is(#metar-map,#metar-plots-map) { height:clamp(540px,70dvh,680px); min-height:360px; background:white; z-index:0; }
+@media (max-width:600px) { :is(#metar-map,#metar-plots-map) { height:clamp(400px,64dvh,620px); } }
 
 /* Fit the complete weather viewer between the browser's visible edges. */
 html { height:100%; overflow:hidden; }
@@ -279,7 +279,7 @@ h1 { font-size:23px; margin:2px 0 0; line-height:1.15; }
 .metar-view-controls { width:auto; flex-wrap:nowrap; justify-content:flex-end; gap:12px; }
 main > [role="tabpanel"] > .map-viewer { display:flex; flex-direction:column; flex:1 1 0; min-height:0; }
 .map-viewer > .map-area { flex:1 1 0; min-height:0; }
-.map-viewer > .map-area > :is(#map,#metar-map,#satellite-map) { width:100%; height:100%; min-height:0; aspect-ratio:auto; }
+.map-viewer > .map-area > :is(#map,#metar-map,#metar-plots-map,#satellite-map) { width:100%; height:100%; min-height:0; aspect-ratio:auto; }
 .map-viewer > .viewer-controls { flex:0 0 auto; }
 .viewer-controls { grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto; grid-template-areas:"time timeline actions"; padding:5px 10px; gap:4px 12px; }
 .viewer-controls .timeline-control { width:100%; }
@@ -391,15 +391,3 @@ body.map-focus :is(#metar,#clouds) .eyebrow { display:none; }
   .section-heading { min-height:36px; }
   .section-heading button { min-height:32px; padding:5px 8px; font-size:12px; }
 }
-
-#observations { overflow-y:auto; }
-.observations-content { width:100%;max-width:1100px;margin:0 auto;padding:4px 0 16px; }
-.observations-readings { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-areas:"temperature dewpoint wind sun";gap:14px;margin:22px 0; }
-.observations-reading { border:1px solid var(--border);border-radius:9px;padding:20px 10px;text-align:center;min-height:140px; }
-.observations-reading h2 { margin:0;color:var(--muted);font-size:16px;font-weight:400; }
-.observations-reading p { font-size:34px;font-weight:650;margin:22px 0 10px;line-height:1.2;font-variant-numeric:tabular-nums; }
-.observations-temperature { grid-area:temperature; }.observations-dewpoint { grid-area:dewpoint; }.observations-wind { grid-area:wind; }.observations-sun { grid-area:sun; }
-.observations-history-heading { margin:20px 0 10px;font-size:20px; }
-.observations-table { overflow-x:auto;border:1px solid var(--border);border-radius:8px; }
-.observations-table table { width:100%;font-size:14px;white-space:nowrap; }.observations-table td,.observations-table th { padding:12px 14px; }
-@media(max-width:650px) { .observations-readings { grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"temperature wind" "dewpoint sun";gap:10px;margin-top:16px; }.observations-reading { min-height:116px;padding:16px 8px; }.observations-reading p { font-size:29px;margin-top:17px; }.observations-table table { font-size:12px; }.observations-table td,.observations-table th { padding:10px 6px; } }

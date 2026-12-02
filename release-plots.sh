@@ -63,4 +63,4 @@ for snapshot in hourly-lamp-v2.json hourly-lamp-v3.json nbm.json nbm-text.json n
     gcloud storage rm "$object" --project="$project"
   fi
 done
-printf 'Weather Lab is live at %s. CURRENT opens first.\n' "$site"
+printf 'Weather Lab is live at %s. METAR PLOTS opens first.\n' "$site"

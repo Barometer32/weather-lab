@@ -30,10 +30,11 @@ def read(base, path):
 
 def check_layout(base):
     html = read(base, "/")
-    assert 'id="tab-observations" aria-selected="true"' in html
-    assert '<section id="observations" role="tabpanel" aria-labelledby="tab-observations">' in html
-    assert 'id="observations-history"' in html
-    assert 'id="tab-metar"' not in html and '<section id="metar"' not in html
+    assert 'id="tab-metar" aria-selected="true" aria-controls="metar">METAR PLOTS</button>' in html
+    assert '<section id="metar" role="tabpanel" aria-labelledby="tab-metar">' in html
+    assert 'id="metar-plots-map" data-station-model="combined-v1"' in html
+    assert 'id="tab-observations"' not in html and '<section id="observations"' not in html
+    assert 'href="/api/station-plots?view=loop" as="fetch"' in html
     assert 'id="tab-current"' not in html and '<section id="current"' not in html
     assert 'current-hourly.js' not in html
     assert 'airport-observations.js' not in html
@@ -41,7 +42,7 @@ def check_layout(base):
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
     assert '/static/metar-model.js?v=cloud-strict-spacing-v1' in html
-    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["observations", "clouds", "radar", "satellite", "forecast", "air-quality"]
+    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["metar", "clouds", "radar", "satellite", "forecast", "air-quality"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
     assert 'rapmet' not in html.lower()
@@ -50,28 +51,27 @@ def check_layout(base):
     assert 'id="tab-mesonet"' not in html and '<section id="mesonet"' not in html
     assert '/static/avgmetar.js' not in html
     assert '/static/metar-plots.js' not in html
-    assert '/static/metar-views.js?v=clouds-all-stations-v1' in html
-    assert '/static/observations.js?v=observations-v1' in html
+    assert '/static/metar-views.js?v=individual-plots-v1' in html
+    assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=nws-v1' in html
-    assert '/static/sun-angle.js?v=expmetar-v1' in html
+    assert '/static/prepared-data.js?v=individual-plots-v1' in html
+    assert '/static/sun-angle.js?v=individual-plots-v1' in html
     assert 'id="metar-notice"' not in html
-    assert 'id="sun-angle"' in html and 'id="observations-sun"' in html
+    assert 'id="sun-angle"' in html and 'id="metar-plots-sun-angle"' in html
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "dcphase", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=lamp-removed-v1' in html
-    assert '/static/style.css?v=lamp-removed-v1' in html
+    assert '/static/app.js?v=individual-plots-v1' in html
+    assert '/static/style.css?v=individual-plots-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
-    assert 'aria-controls="observations">CURRENT</button>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
     assert 'id="tab-expmetar"' not in html
     assert 'id="tab-nws"' not in html and 'id="tab-nbm"' not in html
     assert "nws-travel.js" not in html and "lamp-hourly.js" not in html
     assert 'id="forecast-hourly"' not in html and 'forecast-switch' not in html
     assert 'tempest' not in html.lower()
-    print("Verified CURRENT opens first and AIR Q is the last tab.")
+    print("Verified METAR PLOTS opens first and AIR Q is the last tab.")
 
 
 def check_hourly(base):
@@ -83,28 +83,19 @@ def check_hourly(base):
     hours = [datetime.fromisoformat(frame["hour"].replace("Z", "+00:00")) for frame in frames]
     assert all((b - a).total_seconds() == 3600 for a, b in zip(hours, hours[1:]))
     for frame in frames:
-        for station in frame["stations"]:
+        stations = frame["stations"]
+        assert len({station["station"] for station in stations}) == len(stations)
+        assert any(station.get("tempF") is not None for station in stations)
+        for station in stations:
             assert station["station"] not in ("METRO", "AVG-METRO") and station["reportType"] == "METAR"
             stamp = datetime.fromisoformat(station["time"].replace("Z", "+00:00"))
             assert 45 <= stamp.minute <= 59
     assert any(s.get("layers") for frame in frames for s in frame["stations"]), "No CLOUDS reports are ready"
-    print("Verified CLOUDS: four consecutive hours with independent airport reports.")
-
-
-def check_observations(base):
-    data = json.loads(read(base, "/api/observations"))
-    history = data["history"]
-    assert data.get("checkedAt") and 0 < len(history) <= 12, "No complete observations are prepared"
-    hours = [row["hour"] for row in history]
-    assert hours == sorted(set(hours), reverse=True)
-    for row in history:
-        assert isinstance(row["tempF"], int) and isinstance(row["dewpointF"], int)
-        assert isinstance(row["wind"]["speedMph"], int)
-    print(f"Verified CURRENT: {len(history)} complete three-airport hours.")
+    print("Verified METAR PLOTS and CLOUDS: four consecutive hours with independent airport reports.")
 
 
 def check_removed(base):
-    for path in ("/api/current", "/static/metar-plots.js", "/static/avgmetar.js", "/api/tempest", "/static/tempest-views.js", "/api/airport-observations", "/static/airport-observations.js", "/api/rapmet", "/static/rapmet-views.js", "/static/rapmet-stations.json", "/api/satellite/02", "/api/prepared/satellite/02/20261114230000.jpg", "/api/conditions", "/static/conditions-model.js", "/static/conditions-views.js", "/api/rtmetar", "/api/mesonet", "/static/mesonet-views.js", "/api/observations/current", "/api/observations/rtma", "/static/current-observations.js", "/static/rtma-observations.js",
+    for path in ("/api/current", "/api/observations", "/static/observations.js", "/static/metar-plots.js", "/static/avgmetar.js", "/api/tempest", "/static/tempest-views.js", "/api/airport-observations", "/static/airport-observations.js", "/api/rapmet", "/static/rapmet-views.js", "/static/rapmet-stations.json", "/api/satellite/02", "/api/prepared/satellite/02/20261114230000.jpg", "/api/conditions", "/static/conditions-model.js", "/static/conditions-views.js", "/api/rtmetar", "/api/mesonet", "/static/mesonet-views.js", "/api/observations/current", "/api/observations/rtma", "/static/current-observations.js", "/static/rtma-observations.js",
                  "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/lamp-hourly.js", "/static/hrmetar.js", "/api/expmetar", "/static/expmetar.js",
                  "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js",
                  "/api/nbm", "/static/nbm.js", "/static/nbm-text.js", "/static/nbm-grid.js"):
@@ -155,7 +146,6 @@ if __name__ == "__main__":
     check_layout(args.url)
     if not args.layout_only:
         check_hourly(args.url)
-        check_observations(args.url)
         check_removed(args.url)
         if args.all_products:
             check_products(args.url)

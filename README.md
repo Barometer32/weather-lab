@@ -7,7 +7,7 @@ GitHub branch: `rtmetar-default-20261111`.
 
 ## Current pages
 
-- **CURRENT** opens first and shows the hourly temperature, dewpoint and wind averages for KMSP, KFCM and KMIC, plus the live Hopkins sun angle. The last 12 hours show only hours with complete reports from all three airports. The observations reuse the existing hourly collector.
+- **METAR PLOTS** opens first. It shows each available airport’s own temperature and dewpoint in Fahrenheit and compact wind barbs in mph. The map includes four hourly frames and the live Hopkins sun angle.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.
@@ -26,7 +26,7 @@ GitHub branch: `rtmetar-default-20261111`.
 | weather-live-forecast | /collect/forecast |
 | weather-live-air-quality | /collect/air-quality |
 
-Airport reports for CURRENT and CLOUDS are checked every two minutes. Forecast checks every five minutes. Page views read saved objects without triggering collection.
+Airport reports for METAR PLOTS and CLOUDS are checked every two minutes. Forecast checks every five minutes. Page views read saved objects without triggering collection.
 
 ## Operate
 
@@ -53,4 +53,4 @@ python3 -m pytest -q
 for test in tests/*.test.js; do node "$test" || exit; done
 ```
 
-`verify_weather_release.py https://weather-lab.cloud.run --all-products` checks CURRENT, CLOUDS, imagery and the other retained products. `metar_history.py` retains the bounded official archive reader used by map recovery. `data-lifecycle.json` and `extend_satellite_lifecycle.py` document and preserve the weather bucket's existing retention rules.
+`verify_weather_release.py https://weather-lab.cloud.run --all-products` checks METAR PLOTS, CLOUDS, imagery and the other retained products. `metar_history.py` retains the bounded official archive reader used by map recovery. `data-lifecycle.json` and `extend_satellite_lifecycle.py` document and preserve the weather bucket's existing retention rules.
