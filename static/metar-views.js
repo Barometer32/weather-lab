@@ -5,11 +5,42 @@ window.WeatherMetars = (() => {
   const time=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
   const endpoint="/api/station-plots?view=loop";
   const historyHours=4,preferred=["KMSP","KFCM","KMIC"];
+  const plotPriority=["KMSP","KMIC","KFCM"];
   const regionalView=[[43.68,-95.4],[46.85,-92.18]];
   const windPlotOptions={dot:true,mphBarbs:true,compact:true};
   const cloudAvailable=station=>["CLR","SKC","NSC","NCD","CAVOK","FEW","SCT","BKN","OVC","VV"].includes(model.skyCode(station))&&model.cloudPlotLabel(station)!=="?";
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
   let data,sourceData,activeView,busy=false;
+  function plotsCollide(a,b){
+    return a.boxes.some(first=>b.boxes.some(second=>{
+      // Let a barb's halo graze a neighbor. Give numbers and station dots
+      // a little extra room so they still read as separate plots.
+      const overlap=first.kind==="barb"||second.kind==="barb"?2:-2;
+      return Math.min(first.right,second.right)-Math.max(first.left,second.left)>overlap
+        &&Math.min(first.bottom,second.bottom)-Math.max(first.top,second.top)>overlap;
+    }));
+  }
+  function spacePlots(stations,map){
+    const candidates=stations.map(station=>{
+      const {x,y}=map.latLngToContainerPoint([station.lat,station.lon]);
+      const boxes=model.combinedCollisionBoxes(station,windPlotOptions).map(box=>({
+        left:x+box.left,right:x+box.right,top:y+box.top,bottom:y+box.bottom,kind:box.kind,
+      }));
+      return {station,boxes};
+    });
+    const metro=plotPriority.map(id=>candidates.find(plot=>plot.station.station===id)).filter(Boolean);
+    let selected=[];
+    // Choose the most metro airports that fit together. Resolve ties in
+    // priority order, then fill the remaining map with neighboring airports.
+    for(let bits=1;bits<(1<<metro.length);bits++){
+      const group=metro.filter((_,index)=>bits&(1<<index));
+      if(group.length>selected.length&&group.every((plot,i)=>group.slice(0,i).every(other=>!plotsCollide(plot,other))))selected=group;
+    }
+    for(const plot of candidates){
+      if(!metro.includes(plot)&&!selected.some(other=>plotsCollide(plot,other)))selected.push(plot);
+    }
+    return selected.map(plot=>plot.station);
+  }
   function readyWindow(history){
     // Stage partial arrivals outside the viewer. A new batch must retain at
     // least 90% of airports present in each of the previous three hours.
@@ -81,7 +112,8 @@ window.WeatherMetars = (() => {
       index=Math.max(0,Math.min(index,hours.length-1));
       const frame=hours[index];
       const reports=frame.stations;
-      draw(visible(reports));
+      const inView=visible(reports);
+      draw(clouds?inView:spacePlots(inView,map));
       slider.max=String(hours.length-1);slider.value=String(index);slider.disabled=hours.length<2;
       slider.style.setProperty("--progress",`${hours.length>1?100*index/(hours.length-1):0}%`);
       label.textContent=`${data._savedCopy?"Saved · ":""}${time.format(new Date(frame.hour))} · ${index+1}/${hours.length}`;

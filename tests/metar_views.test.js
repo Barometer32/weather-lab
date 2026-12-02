@@ -92,25 +92,37 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=
  assert.ok(ids().includes('KMSP')&&ids().includes('KSTP'),'Both stations stay visible when the labels have more room');
  console.log('METAR CLOUDS passed: exact anchors, overlapping stations, stable timeline, zoom and refresh retention.');
 
- const mic={...msp,station:'KMIC',name:'Crystal',tempF:25,dewpointF:17};
+ const mic={...msp,station:'KMIC',name:'Crystal',lat:25,tempF:25,dewpointF:17};
  const regional={...msp,station:'KREG',lat:24,lon:2,tempF:14,dewpointF:6,layers:[]};
+ const neighbor={...regional,station:'KAAA',lat:26};
+ const overlap={...regional,station:'KZZZ',lat:27};
  const metro={...msp,station:'METRO',tempF:40,isMetro:true};
- const special={...msp,station:'KSPE',reportType:'SPECI'};
- // All stations share a projected point in this fixture, including the three core airports.
+ const special={...msp,station:'KSPE',lat:28,reportType:'SPECI'};
+ const positions=new Map([[24,500],[27,500],[28,600]]);
+ map.latLngToContainerPoint=([lat])=>({x:positions.get(lat)??200,y:200});
  data={...data,history:data.history.map((frame,i)=>({...frame,stations:[
-   {...msp,tempF:31+i,dewpointF:23},fcm,mic,regional,metro,special,
+   neighbor,regional,{...msp,tempF:31+i,dewpointF:23},fcm,mic,overlap,metro,special,
  ]}))};subscriber(data);
  context.window.WeatherMetars.select('metar');await flush();
  const plots=()=>shown.filter(marker=>marker.icon.html.includes('combined-station-plot'));
  const plotted=id=>plots().find(marker=>marker.title.startsWith(id+' ·'));
- assert.deepEqual(plots().map(marker=>marker.title.split(' · ')[0]).sort(),['KFCM','KMIC','KMSP','KREG']);
+ const plotIds=()=>plots().map(marker=>marker.title.split(' · ')[0]).sort();
+ assert.deepEqual(plotIds(),['KMSP','KREG'],'Priority wins close collisions, with one plot per crowded group');
  assert.match(plotted('KMSP').icon.html,/class="plot-temp"[^>]*>34<\/text>/);
  assert.match(plotted('KMSP').icon.html,/class="plot-dew"[^>]*>23<\/text>/);
  assert.match(plotted('KMSP').icon.html,/wind-barb/);
+
+ positions.set(21,100);positions.set(25,300);positions.set(26,400);positions.set(27,550);
+ callbacks.moveend();
+ assert.deepEqual(plotIds(),['KAAA','KFCM','KMIC','KMSP','KREG','KZZZ'],'Zooming in reveals every eligible airport when the symbols have room');
  assert.match(plotted('KMIC').popup.children[0].textContent,/Crystal \(KMIC\)/);
  assert.deepEqual(Array.from(plotted('KFCM').position),[21,1]);
  get('metar-plots-timeline').events.input({target:{value:'0'}});
  assert.match(plotted('KMSP').icon.html,/class="plot-temp"[^>]*>31<\/text>/);
  assert.equal(get('metar-timeline').value,'3','The CLOUDS timeline is independent of METAR PLOTS');
- console.log('METAR PLOTS passed: original symbols, individual station readings, independent timeline and overlapping airports.');
+
+ positions.set(21,184);positions.set(25,216);
+ data={...data,history:data.history.map(frame=>({...frame,stations:[msp,mic,fcm].map(station=>({...station,wind:{speedMph:0}}))}))};subscriber(data);
+ assert.deepEqual(plotIds(),['KFCM','KMIC'],'Keep two metro reports when the middle plot would crowd both out');
+ console.log('METAR PLOTS passed: priority stations, spacing, individual station readings and independent timeline.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
