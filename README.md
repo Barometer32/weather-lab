@@ -7,7 +7,7 @@ GitHub branch: `rtmetar-default-20261111`.
 
 ## Current pages
 
-- **METAR PLOTS** opens first. It shows individual airport temperatures and dewpoints in Fahrenheit and compact wind barbs in mph. KMSP, KMIC, and KFCM have first priority, followed by KSTP. The plots exclude KSGS and KANE. Zooming in makes room for more stations. The map includes four hourly frames and the live Hopkins sun angle.
+- **METAR PLOTS** opens first. It shows KMSP for the Twin Cities and selected regional airports across the Upper Midwest, with at least 30 miles between displayed stations. Plots use individual airport temperatures and dewpoints in Fahrenheit and compact wind barbs in mph. The map includes four hourly frames and the live Hopkins sun angle.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.

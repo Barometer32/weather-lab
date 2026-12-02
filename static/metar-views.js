@@ -5,13 +5,39 @@ window.WeatherMetars = (() => {
   const time=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
   const endpoint="/api/station-plots?view=loop";
   const historyHours=4,preferred=["KMSP","KFCM","KMIC"];
-  const plotPriority=["KMSP","KMIC","KFCM"];
-  const plotExclusions=new Set(["KSGS","KANE"]);
+  const regionalAirports=[
+    // Twin Cities and requested regional anchors.
+    "KMSP","KMKT","KRWF","KRST","KDLH","KFAR",
+    // Greater Minnesota.
+    "KSTC","KAXN","KBRD","KBJI","KHIB","KINL","KTVF","KCKC","KBDH","KMML","KAEL","KRGK","KOTG",
+    // Wisconsin and Iowa.
+    "KEAU","KLSE","KMSN","KMKE","KGRB","KAUW","KRHI","KASX","KHYR",
+    "KDSM","KCID","KDVN","KSUX","KALO","KMCW","KDBQ","KSPW","KFOD","KOTM","KBRL","KCBF",
+    // North and South Dakota.
+    "KGFK","KJMS","KDVL","KFSD","KABR","KATY","KHON","KYKN","KMHE",
+  ];
+  const minimumPlotMiles=30;
   const regionalView=[[43.68,-95.4],[46.85,-92.18]];
   const windPlotOptions={dot:true,mphBarbs:true,compact:true};
   const cloudAvailable=station=>["CLR","SKC","NSC","NCD","CAVOK","FEW","SCT","BKN","OVC","VV"].includes(model.skyCode(station))&&model.cloudPlotLabel(station)!=="?";
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
   let data,sourceData,activeView,busy=false;
+  function distanceMiles(a,b){
+    const radians=Math.PI/180,latA=a.lat*radians,latB=b.lat*radians;
+    const haversine=Math.sin((latB-latA)/2)**2+
+      Math.cos(latA)*Math.cos(latB)*Math.sin((b.lon-a.lon)*radians/2)**2;
+    return 2*3959*Math.asin(Math.sqrt(haversine));
+  }
+  function regionalPlots(reports){
+    const byId=new Map(reports.filter(station=>station.reportType==="METAR").map(station=>[station.station,station]));
+    const selected=[];
+    // Apply the distance rule to the entire frame before clipping to the viewport.
+    for(const id of regionalAirports){
+      const station=byId.get(id);
+      if(station&&selected.every(other=>distanceMiles(station,other)>=minimumPlotMiles))selected.push(station);
+    }
+    return selected;
+  }
   function plotsCollide(a,b){
     return a.boxes.some(first=>b.boxes.some(second=>{
       // Let a barb's halo graze a neighbor. Give numbers and station dots
@@ -22,25 +48,14 @@ window.WeatherMetars = (() => {
     }));
   }
   function spacePlots(stations,map){
-    const candidates=stations.filter(station=>!plotExclusions.has(station.station)).map(station=>{
+    const selected=[];
+    for(const station of stations){
       const {x,y}=map.latLngToContainerPoint([station.lat,station.lon]);
       const boxes=model.combinedCollisionBoxes(station,windPlotOptions).map(box=>({
         left:x+box.left,right:x+box.right,top:y+box.top,bottom:y+box.bottom,kind:box.kind,
       }));
-      return {station,boxes};
-    });
-    const metro=plotPriority.map(id=>candidates.find(plot=>plot.station.station===id)).filter(Boolean);
-    let selected=[];
-    // Choose the most metro airports that fit together. Resolve ties in
-    // priority order, then fill the remaining map with neighboring airports.
-    for(let bits=1;bits<(1<<metro.length);bits++){
-      const group=metro.filter((_,index)=>bits&(1<<index));
-      if(group.length>selected.length&&group.every((plot,i)=>group.slice(0,i).every(other=>!plotsCollide(plot,other))))selected=group;
-    }
-    const stPaul=candidates.find(plot=>plot.station.station==="KSTP");
-    if(stPaul&&!selected.some(other=>plotsCollide(stPaul,other)))selected.push(stPaul);
-    for(const plot of candidates){
-      if(plot!==stPaul&&!metro.includes(plot)&&!selected.some(other=>plotsCollide(plot,other)))selected.push(plot);
+      const plot={station,boxes};
+      if(!selected.some(other=>plotsCollide(plot,other)))selected.push(plot);
     }
     return selected.map(plot=>plot.station);
   }
@@ -101,7 +116,7 @@ window.WeatherMetars = (() => {
     function visible(stations){
       const size=map.getSize();
       return stations.filter(station=>{
-        if(clouds?!cloudAvailable(station):station.reportType!=="METAR")return false;
+        if(clouds&&!cloudAvailable(station))return false;
         const point=map.latLngToContainerPoint([station.lat,station.lon]);
         return point.x>=0&&point.y>=0&&point.x<=size.x&&point.y<=size.y;
       });
@@ -114,7 +129,7 @@ window.WeatherMetars = (() => {
       if(followLatest){const last=hours.findLastIndex(f=>f.stations.length);index=last<0?hours.length-1:last;}
       index=Math.max(0,Math.min(index,hours.length-1));
       const frame=hours[index];
-      const reports=frame.stations;
+      const reports=clouds?frame.stations:regionalPlots(frame.stations);
       const inView=visible(reports);
       draw(clouds?inView:spacePlots(inView,map));
       slider.max=String(hours.length-1);slider.value=String(index);slider.disabled=hours.length<2;
