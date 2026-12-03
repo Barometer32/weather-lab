@@ -51,7 +51,7 @@ def check_layout(base):
     assert 'id="tab-mesonet"' not in html and '<section id="mesonet"' not in html
     assert '/static/avgmetar.js' not in html
     assert '/static/metar-plots.js' not in html
-    assert '/static/metar-grid.js?v=staggered-v1' in html
+    assert '/static/metar-grid.js?v=staggered-40mi-v1' in html
     assert '/static/metar-views.js?v=metar-staggered-v1' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html

@@ -37,8 +37,8 @@ function distance(a, b) {
 function nearly(actual, expected, tolerance = 1e-8) {
   assert.ok(Math.abs(actual - expected) < tolerance, `${actual} ≈ ${expected}`);
 }
-for (const id of firstRing) nearly(distance(center, findPoint(initial, id)[0]), 30);
-nearly(distance(east, northEast), 30, .001);
+for (const id of firstRing) nearly(distance(center, findPoint(initial, id)[0]), 40);
+nearly(distance(east, northEast), 40, .001);
 assert.ok(northEast.lat > center.lat && northEast.lon > center.lon && northEast.lon < east.lon);
 for (const source of center.contributors) {
   nearly(source.miles, center.contributors[0].miles);
@@ -92,5 +92,5 @@ assert.equal(estimateLoop(historyOf(metroAirports.slice(0, 2))).length, 0);
   const clouds = viewer({history}, {width: 1200, height: 800, zoom: 8});
   await clouds.load();
   assert.ok(clouds.marker('KMSP') && clouds.marker('KGAP') && !clouds.marker('AVG-METRO'));
-  console.log('METAR grid passed: 30-mile triangular spacing, weighted hourly blends, steady plots, and separate CLOUDS.');
+  console.log('METAR grid passed: 40-mile triangular spacing, weighted hourly blends, steady plots, and separate CLOUDS.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
