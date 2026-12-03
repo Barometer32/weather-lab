@@ -9,13 +9,13 @@ module.exports=function viewer(data,{width=375,height=560,zoom=9,center=[44.945,
  const point=([lat,lon])=>{const p=project(lat,lon,zoom),c=project(...center,zoom);return{x:p.x-c.x+width/2,y:p.y-c.y+height/2};};
  const map={setView(){return this;},fitBounds(){return this;},getSize(){return{x:width,y:height};},latLngToContainerPoint:point,on(k,f){events[k]=f;},invalidateSize(){}};
  const context={window:{WeatherPrepared:{async read(url){reads.push(url);if(url!=='/api/station-plots?view=loop')throw Error('Unexpected feed: '+url);return data;},subscribe(url,fn){if(!subscribers.has(url))subscribers.set(url,[]);subscribers.get(url).push(fn);}},WeatherFullscreen:{attach(){}},addEventListener(){}},document:{getElementById:get,createElement:element,hidden:false},Intl,Math,Number,Date,Map,Set,WeakMap,setTimeout(){},setInterval(){},L:{map:()=>map,tileLayer:()=>({addTo(){}}),layerGroup:()=>({addTo(){return this;},removeLayer(m){shown.delete(m.title.split(' · ')[0]);}}),divIcon:x=>x,marker:(position,opts)=>({position,...opts,bindPopup(value){this.popup=value;return this;},addTo(){shown.set(this.title.split(' · ')[0],this);return this;},setIcon(v){this.icon=v;return this;},setLatLng(v){this.position=v;return this;},setPopupContent(value){this.popup=value;return this;}})}};
- for(const path of ['static/metar-model.js',codePath])vm.runInNewContext(fs.readFileSync(path,'utf8'),context);
+ for(const path of ['static/metar-model.js','static/metar-grid.js',codePath])vm.runInNewContext(fs.readFileSync(path,'utf8'),context);
  const flush=()=>new Promise(setImmediate);
  return {get,reads,marker:id=>shown.get(id),ids:()=>[...shown.keys()].sort(),
   inViewport(station){const p=point([station.lat,station.lon]);return p.x>=0&&p.y>=0&&p.x<=width&&p.y<=height;},
   async load(){context.window.WeatherMetars.select('clouds');await flush();},
   async mode(value){context.window.WeatherMetars.select(value);await flush();},
-  frame(value){get('metar-timeline').events.input({target:{value:String(value)}});},
+  frame(value,mode='clouds'){get(mode==='metar'?'metar-plots-timeline':'metar-timeline').events.input({target:{value:String(value)}});},
   zoom(value){zoom=value;events.moveend();},
   adoptMap(next){data=next;for(const f of subscribers.get('/api/station-plots?view=loop')||[])f(next);},
   async refresh(){get('refresh-metar').events.click();await flush();}
