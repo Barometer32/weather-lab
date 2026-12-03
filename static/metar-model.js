@@ -87,7 +87,7 @@ window.WeatherStationModel = (() => {
   const combined={width:88,height:72,x:40,y:36,tempX:-7.5,tempY:-5,dewX:-7.5,dewY:14,ceilingX:8,ceilingY:4};
   const barbScale=1.1448,barbLengthScale=.9405;
   const numeric=v=>Number.isFinite(v)?String(Math.round(v)):"—";
-  function combinedWind(wind={},mphBarbs=false,compact=false){
+  function combinedWind(wind={},mphBarbs=false,compact=false,staffScale=1){
     wind=wind||{};
     const mph=windMph(wind),speed=Number.isFinite(mph)&&mph>=0?mph:null;
     const knots=Number.isFinite(wind.speedKnots)&&wind.speedKnots>=0?wind.speedKnots:speed==null?null:speed/1.150779;
@@ -99,7 +99,7 @@ window.WeatherStationModel = (() => {
     if(featherSpeed===0)return {kind:"calm",speed,...units,points:[]};
     const flags=Math.floor(featherSpeed/50),full=Math.floor((featherSpeed%50)/10),half=featherSpeed%10>=5;
     // Extend the staff 5%; feather dimensions and spacing stay unchanged.
-    const length=1.05*Math.max(28,6+flags*8+full*5+(half?5:0));
+    const length=1.05*Math.max(28*staffScale,6+flags*8+full*5+(half?5:0));
     const lines=[[[0,-5.9],[0,-length]]],pennants=[];
     let y=-length;
     for(let i=0;i<flags;i++){pennants.push([[0,y],[9.5,y-4.8],[0,y+6]]);y+=8;}
@@ -121,8 +121,8 @@ window.WeatherStationModel = (() => {
     const flags=wind.pennants.map(points=>`<polygon class="wind-flag" points="${points.map(p=>p.join(",")).join(" ")}" fill="#111" stroke="white" stroke-width="1.2" paint-order="stroke fill"/>`).join("");
     return `<g class="wind-barb" data-${wind.roundedMph===undefined?`knots="${wind.roundedKnots}"`:`mph="${wind.roundedMph}"`} transform="translate(${combined.x} ${combined.y}) rotate(${wind.rotation}) scale(${barbScale})"><path class="wind-barb-halo" d="${path}" fill="none" stroke="white" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/><path class="wind-shaft" d="${path}" fill="none" stroke="#111" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>${flags}</g>`;
   }
-  function combinedStationModel(station,{mesonet=false,dot=false,mphBarbs=false,celsius=false,compact=false}={}){
-    const w=combinedWind(station.wind,mphBarbs,compact),c=combined,ceiling=dot||mesonet&&!skyCode(station)?"":cloudPlotLabel(station);
+  function combinedStationModel(station,{mesonet=false,dot=false,mphBarbs=false,celsius=false,compact=false,staffScale=1}={}){
+    const w=combinedWind(station.wind,mphBarbs,compact,staffScale),c=combined,ceiling=dot||mesonet&&!skyCode(station)?"":cloudPlotLabel(station);
     const text=(cls,x,y,value,anchor="start")=>`<text class="${cls}" x="${c.x+x}" y="${c.y+y}" text-anchor="${anchor}">${value}</text>`;
     const state=w.kind==="unknown"?text("plot-wind-state",0,29,w.state,"middle"):"";
     const html=`<svg class="metar-plot combined-station-plot" width="${c.width*scale}" height="${c.height*scale}" viewBox="0 0 ${c.width} ${c.height}" aria-hidden="true">${combinedBarb(w,dot)}${text("plot-temp",c.tempX,c.tempY,numeric(celsius?station.tempC:station.tempF),"end")}${text("plot-dew",c.dewX,c.dewY,numeric(celsius?station.dewpointC:station.dewpointF),"end")}${dot||mesonet&&!skyCode(station)?`<circle class="mesonet-dot" cx="${c.x}" cy="${c.y}" r="2" fill="#111"/>`:skySymbol(station,c.x,c.y)}${ceiling?text("plot-ceiling",c.ceilingX,c.ceilingY,ceiling):""}${state}</svg>`;
@@ -144,7 +144,7 @@ window.WeatherStationModel = (() => {
     return {left:left*scale,right:right*scale,top:top*scale,bottom:bottom*scale};
   }
   function combinedCollisionBoxes(station,options={}){
-    const {dot=false,mphBarbs=false,celsius=false,compact=false}=options,c=combined,w=combinedWind(station.wind,mphBarbs,compact);
+    const {dot=false,mphBarbs=false,celsius=false,compact=false,staffScale=1}=options,c=combined,w=combinedWind(station.wind,mphBarbs,compact,staffScale);
     const boxes=[],add=(left,right,top,bottom,kind="text")=>boxes.push({left:left*scale,right:right*scale,top:top*scale,bottom:bottom*scale,kind});
     function text(x,y,label,anchor="end",small=false,kind="text"){
       const width=textWidth(label,small),left=anchor==="end"?x-width:anchor==="middle"?x-width/2:x;

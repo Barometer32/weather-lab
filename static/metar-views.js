@@ -5,9 +5,10 @@ window.WeatherMetars = (() => {
   const time=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
   const endpoint="/api/station-plots?view=loop";
   const historyHours=4,preferred=["KMSP","KFCM","KMIC"];
-  const plotExclusions=new Set(["KSGS","KANE"]);
+  const plotExclusions=new Set(["KSGS","KSTP","KANE"]);
   const regionalView=[[43.68,-95.4],[46.85,-92.18]];
   const windPlotOptions={dot:true,mphBarbs:true,compact:true};
+  const shortFlyingCloudOptions={...windPlotOptions,staffScale:.62};
   const cloudAvailable=station=>["CLR","SKC","NSC","NCD","CAVOK","FEW","SCT","BKN","OVC","VV"].includes(model.skyCode(station))&&model.cloudPlotLabel(station)!=="?";
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
   let data,sourceData,activeView,busy=false;
@@ -29,9 +30,9 @@ window.WeatherMetars = (() => {
       return boxesOverlap(first,second,padding);
     }));
   }
-  function projectPlot(station,{x,y}){
+  function projectPlot(station,{x,y},options=windPlotOptions){
     const bounds={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
-    const boxes=model.combinedCollisionBoxes(station,windPlotOptions).map(box=>{
+    const boxes=model.combinedCollisionBoxes(station,options).map(box=>{
       const left=x+box.left,right=x+box.right,top=y+box.top,bottom=y+box.bottom;
       bounds.left=Math.min(bounds.left,left);bounds.right=Math.max(bounds.right,right);
       bounds.top=Math.min(bounds.top,top);bounds.bottom=Math.max(bounds.bottom,bottom);
@@ -58,10 +59,22 @@ window.WeatherMetars = (() => {
         selected=group;
       }
     }
+    // Keep Flying Cloud visible across the loop when a shorter staff clears
+    // the other priority plots. Use the same geometry for drawing and spacing.
+    const flyingCloud=metro.find(site=>site.reports[0].station==="KFCM");
+    let shortFlyingCloud=false;
+    if(flyingCloud&&!selected.includes(flyingCloud)){
+      const reports=flyingCloud.reports;
+      const plots=reports.map(station=>projectPlot(station,
+        map.latLngToContainerPoint([station.lat,station.lon]),shortFlyingCloudOptions));
+      const compact={reports,plots};
+      shortFlyingCloud=selected.every(other=>!collide(compact,other));
+      if(shortFlyingCloud)selected.push(compact);
+    }
     for(const site of regional){
       if(!selected.some(other=>collide(site,other)))selected.push(site);
     }
-    return selected.map(site=>site.reports);
+    return {sites:selected.map(site=>site.reports),shortFlyingCloud};
   }
   function readyWindow(history){
     // Stage partial arrivals outside the viewer. A new batch must retain at
@@ -134,25 +147,26 @@ window.WeatherMetars = (() => {
       if(followLatest){const last=hours.findLastIndex(f=>f.stations.length);index=last<0?hours.length-1:last;}
       index=Math.max(0,Math.min(index,hours.length-1));
       const frame=hours[index];
-      const drawn=clouds?visible(frame.stations)
-        :(visiblePlotSites??=spacePlots(airportSites??=individualPlotSites(hours),map))
-          .map(reports=>reports[index]);
-      draw(drawn);
+      if(!clouds)visiblePlotSites??=spacePlots(airportSites??=individualPlotSites(hours),map);
+      const drawn=clouds?visible(frame.stations):visiblePlotSites.sites.map(reports=>reports[index]);
+      draw(drawn,!clouds&&visiblePlotSites.shortFlyingCloud);
       slider.max=String(hours.length-1);slider.value=String(index);slider.disabled=hours.length<2;
       slider.style.setProperty("--progress",`${hours.length>1?100*index/(hours.length-1):0}%`);
       label.textContent=`${data._savedCopy?"Saved · ":""}${time.format(new Date(frame.hour))} · ${index+1}/${hours.length}`;
       slider.setAttribute("aria-valuetext",label.textContent);
       status.textContent=`${clouds?frame.stations.length:drawn.length} airport reports for this hour${data.stale?" · Background updates delayed":""}`;
     }
-    function draw(drawn){
+    function draw(drawn,shortFlyingCloud){
       const keep=new Set(drawn.map(s=>s.station));
       for(const [id,entry] of active)if(!keep.has(id)){markers.removeLayer(entry.marker);active.delete(id);}
       for(const station of drawn){
         const existing=active.get(station.station);
-        if(existing?.station===station)continue;
+        const shortBarb=shortFlyingCloud&&station.station==="KFCM";
+        if(existing?.station===station&&existing.shortBarb===shortBarb)continue;
         let cached=plotCache.get(station);
-        if(!cached){
-          const plot=clouds?model.singleStationModel(station,"clouds"):model.combinedStationModel(station,windPlotOptions);
+        if(!cached||cached.shortBarb!==shortBarb){
+          const plot=clouds?model.singleStationModel(station,"clouds")
+            :model.combinedStationModel(station,shortBarb?shortFlyingCloudOptions:windPlotOptions);
           const popup=node("div");popup.className="cloud-popup";
           const title=!clouds&&station.name?`${station.name} (${station.station})`:station.station;
           popup.append(node("strong",title),node("p",station.time?time.format(new Date(station.time)):"Report time unavailable"));
@@ -164,10 +178,10 @@ window.WeatherMetars = (() => {
           popup.append(node("p",layer?`${layer.cover}: ${layer.baseFtAGL.toLocaleString()} ft AGL`:model.cloudPlotLabel(station)==="?"?"Cloud report or ceiling height unavailable":"No BKN/OVC layer reported"));
           if(barb.kind==="barb")popup.append(node("p",`Barb feathers: ${clouds?`${barb.roundedKnots} kt (nearest 5 kt)`:`${barb.roundedMph} mph`}`));
           const icon=L.divIcon({className:"weather-station",html:plot.html,iconSize:plot.size,iconAnchor:plot.anchor});
-          cached={icon,popup};plotCache.set(station,cached);
+          cached={icon,popup,shortBarb};plotCache.set(station,cached);
         }
-        if(existing){existing.marker.setIcon(cached.icon).setLatLng([station.lat,station.lon]).setPopupContent(cached.popup);existing.station=station;}
-        else {const marker=L.marker([station.lat,station.lon],{icon:cached.icon,title:`${station.station} · METAR`,keyboard:true}).bindPopup(cached.popup).addTo(markers);active.set(station.station,{marker,station});}
+        if(existing){existing.marker.setIcon(cached.icon).setLatLng([station.lat,station.lon]).setPopupContent(cached.popup);existing.station=station;existing.shortBarb=shortBarb;}
+        else {const marker=L.marker([station.lat,station.lon],{icon:cached.icon,title:`${station.station} · METAR`,keyboard:true}).bindPopup(cached.popup).addTo(markers);active.set(station.station,{marker,station,shortBarb});}
       }
     }
     function update(previous){

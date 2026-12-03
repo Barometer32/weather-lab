@@ -34,7 +34,7 @@ const history = Array.from({length: 4}, (_, i) => ({
 (async () => {
   const map = viewer({history}, {width: 1800, height: 1300, zoom: 11});
   await map.mode('metar');
-  const visible = ['KFCM', 'KMIC', 'KMSP', 'KSTP', 'KWES'];
+  const visible = ['KFCM', 'KMIC', 'KMSP', 'KWES'];
   for (let i = 0; i < 4; i++) {
     map.frame(i, 'metar');
     assert.deepEqual(map.ids(), visible, 'Only complete, nonoverlapping station plots appear in every frame');
@@ -51,6 +51,34 @@ const history = Array.from({length: 4}, (_, i) => ({
   assert.ok(closer.marker('KEAS') && closer.marker('KWES'), 'A neighboring plot appears when zoom clears the wind barb');
   const clouds = viewer({history}, {width: 1800, height: 1300, zoom: 11});
   await clouds.load();
-  assert.ok(clouds.marker('KSGS') && clouds.marker('KANE') && clouds.marker('KGAP'));
+  assert.ok(clouds.marker('KSGS') && clouds.marker('KSTP') && clouds.marker('KANE') && clouds.marker('KGAP'));
+  // Wind directions from the Dec. 3 loop where Flying Cloud was hidden.
+  const metroReports = [
+    ['KFCM', [[20, 8.1], [60, 9.2], [70, 4.6], [30, 4.6]]],
+    ['KMIC', [[20, 8.1], [40, 6.9], [60, 6.9], [40, 5.8]]],
+    ['KMSP', [[50, 10.4], [40, 9.2], [80, 11.5], [60, 5.8]]],
+  ];
+  const screenshotHistory = history.map((frame, i) => ({
+    ...frame,
+    stations: metroReports.map(([id, observations]) => {
+      const [direction, speedMph] = observations[i];
+      return {...stations.find(station => station.station === id), wind: {direction, speedMph}};
+    }),
+  }));
+  const metro = viewer({history: screenshotHistory},
+    {width: 1495, height: 610, zoom: 8.25, center: [44.673, -93.536]});
+  await metro.mode('metar');
+  for (let i = 0; i < 4; i++) {
+    metro.frame(i, 'metar');
+    assert.deepEqual(metro.ids(), ['KFCM', 'KMIC', 'KMSP'], 'Flying Cloud fits in every hour at the screenshot zoom');
+  }
+  const shortIcon = metro.marker('KFCM').icon.html;
+  metro.zoom(8.5);
+  const regularIcon = metro.marker('KFCM').icon.html;
+  assert.notEqual(regularIcon, shortIcon, 'Zooming in restores the regular barb');
+  assert.match(shortIcon, /data-mph="5"/, 'The shorter barb retains its mph feathers');
+  metro.zoom(8.25);
+  assert.equal(metro.marker('KFCM').icon.html, shortIcon, 'Zooming back restores the shorter barb');
+
   console.log('METAR PLOTS passed: individual reports, metro priority, plot-only exclusions, and steady overlap filtering.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
