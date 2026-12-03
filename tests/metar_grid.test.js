@@ -37,8 +37,8 @@ function distance(a, b) {
 function nearly(actual, expected, tolerance = 1e-8) {
   assert.ok(Math.abs(actual - expected) < tolerance, `${actual} ≈ ${expected}`);
 }
-for (const id of firstRing) nearly(distance(center, findPoint(initial, id)[0]), 50);
-nearly(distance(east, northEast), 50, .002);
+for (const id of firstRing) nearly(distance(center, findPoint(initial, id)[0]), 45);
+nearly(distance(east, northEast), 45, .002);
 assert.ok(northEast.lat > center.lat && northEast.lon > center.lon && northEast.lon < east.lon);
 for (const source of center.contributors) {
   nearly(source.miles, center.contributors[0].miles);
@@ -49,15 +49,16 @@ nearly(center.dewpointF, 44);
 nearly(center.wind.speedMph, 10 * (1 + 2 * Math.cos(10 * radians)) / 3);
 nearly((center.wind.direction + 1) % 360, 1);
 
-const history = historyOf([...metroAirports,
+const eastAirports = [
   airport('KE01', east.lat, east.lon, 30, 90),
   airport('KE02', east.lat + .04, east.lon, 45, 90),
   airport('KE03', east.lat + .09, east.lon, 60, 90),
   airport('KE04', east.lat + .12, east.lon, 90, 90),
   airport('KGAP', east.lat, east.lon, 99, 90),
   {...airport('KSPE', east.lat, east.lon, 99, 90), reportType: 'SPECI'},
-], 'KGAP');
-const eastSeries = findPoint(estimateLoop(history), 'AVG-1,0');
+];
+const history = historyOf([...metroAirports, ...eastAirports], 'KGAP');
+const eastSeries = findPoint(estimateLoop(historyOf(eastAirports, 'KGAP')), 'AVG-1,0');
 const expectedWeights = eastSeries[0].contributors.map(source => 1 / Math.max(1, source.miles));
 const total = expectedWeights.reduce((sum, weight) => sum + weight, 0);
 for (const [i, point] of eastSeries.entries()) {
@@ -67,6 +68,23 @@ for (const [i, point] of eastSeries.entries()) {
   nearly(point.tempF, weightedTemp);
   assert.equal(point.time, history[i].hour);
 }
+
+const eastCluster = [
+  airport('KNEA', east.lat + .05, east.lon + .08, 33, 90),
+  airport('KSEA', east.lat - .05, east.lon + .14, 39, 90),
+  airport('KNEB', east.lat + .04, east.lon + .19, 45, 90),
+];
+const west = airport('KWST', east.lat, east.lon - .30, 52, 90);
+const farWest = airport('KFAR', east.lat, east.lon - 1.1, 62, 90);
+const sourcesAtEast = (stations, omitted) =>
+  Array.from(findPoint(estimateLoop(historyOf(stations, omitted)), 'AVG-1,0')[0].contributors, source => source.station);
+assert.deepEqual(sourcesAtEast([...eastCluster, west, farWest]), ['KNEA', 'KSEA', 'KWST'],
+  'Keep the nearest airport and use nearby stations on three sides when possible');
+assert.deepEqual(sourcesAtEast([...eastCluster, farWest]), ['KNEA', 'KSEA', 'KNEB'],
+  'Fall back to nearby stations when the opposite side has no local reporter');
+assert.deepEqual(sourcesAtEast([...eastCluster, west, farWest], 'KWST'), ['KNEA', 'KSEA', 'KNEB'],
+  'An incomplete opposite-side station is not used');
+
 assert.ok(!findPoint(estimateLoop(historyOf([...metroAirports,
   airport('KE01', east.lat, east.lon, 30, 90)], 'KMIC')), 'AVG-METRO'));
 assert.equal(estimateLoop(historyOf(metroAirports.slice(0, 2))).length, 0);
@@ -92,5 +110,5 @@ assert.equal(estimateLoop(historyOf(metroAirports.slice(0, 2))).length, 0);
   const clouds = viewer({history}, {width: 1200, height: 800, zoom: 8});
   await clouds.load();
   assert.ok(clouds.marker('KMSP') && clouds.marker('KGAP') && !clouds.marker('AVG-METRO'));
-  console.log('METAR grid passed: 50-mile triangular spacing, weighted hourly blends, steady plots, and separate CLOUDS.');
+  console.log('METAR grid passed: 45-mile triangular spacing, directional source selection, steady plots, and separate CLOUDS.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

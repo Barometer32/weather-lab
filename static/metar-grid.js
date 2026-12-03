@@ -3,7 +3,7 @@
 window.WeatherMetarGrid = (() => {
   const earthMiles = 3958.76;
   const radians = Math.PI / 180;
-  const spacing = 50;
+  const spacing = 45;
   const rowSpacing = Math.sqrt(3) / 2;
   const mphPerKnot = 1.150779;
   const metroAirports = [
@@ -60,17 +60,52 @@ window.WeatherMetarGrid = (() => {
   }
   grid.sort((a, b) => chordSquared(a.vector, centerVector) - chordSquared(b.vector, centerVector));
 
-  function nearestThree(point, sites) {
-    const nearest = [];
-    for (const site of sites) {
-      const distance = chordSquared(point.vector, site.vector);
-      if (nearest.length === 3 && distance >= nearest[2].distance) continue;
-      const index = nearest.findIndex(item => distance < item.distance);
-      if (index !== -1) nearest.splice(index, 0, {site, distance});
-      else nearest.push({site, distance});
-      if (nearest.length > 3) nearest.pop();
+  function bearing(point, site) {
+    const lat = point.lat * radians, targetLat = site.lat * radians;
+    const deltaLon = (site.lon - point.lon) * radians;
+    const east = Math.sin(deltaLon) * Math.cos(targetLat);
+    const north = Math.cos(lat) * Math.sin(targetLat) - Math.sin(lat) * Math.cos(targetLat) * Math.cos(deltaLon);
+    return (Math.atan2(east, north) + 2 * Math.PI) % (2 * Math.PI);
+  }
+
+  function coverage(sources) {
+    const bearings = sources.map(source => source.bearing).filter(angle => angle !== null).sort((a, b) => a - b);
+    const quadrants = new Set(bearings.map(angle => Math.floor(angle / (Math.PI / 2))));
+    const opposite = [...quadrants].some(quadrant => quadrants.has((quadrant + 2) % 4));
+    // A plot is surrounded when the stations cannot all fit in an open semicircle.
+    const surrounded = bearings.length >= 2 && bearings.every((angle, i) =>
+      (bearings[i + 1] ?? bearings[0] + 2 * Math.PI) - angle <= Math.PI + 1e-9);
+    return (surrounded ? 8 : opposite ? 4 : 0) + quadrants.size;
+  }
+
+  function chooseSources(point, sites) {
+    const ranked = sites.map(site => ({site, distance: chordSquared(point.vector, site.vector)}))
+      .sort((a, b) => a.distance - b.distance);
+    // Search within one grid step, extending the radius in sparse areas to
+    // at most 1.5 times the distance to the third-nearest station.
+    const radius = Math.max(spacing, 1.5 * miles(ranked[2].distance));
+    const maxDistance = 4 * Math.sin(radius / (2 * earthMiles)) ** 2;
+    const nearby = ranked.filter(source => source.distance <= maxDistance).map(source => ({
+      ...source,
+      miles: miles(source.distance),
+      bearing: source.distance > 1e-18 ? bearing(point, source.site) : null,
+    }));
+    const closest = nearby[0];
+    let best = nearby.slice(0, 3);
+    let bestCoverage = coverage(best), bestDistance = best.reduce((sum, source) => sum + source.miles, 0);
+    for (let i = 1; i < nearby.length - 1; i++) {
+      for (let j = i + 1; j < nearby.length; j++) {
+        const sources = [closest, nearby[i], nearby[j]];
+        const score = coverage(sources);
+        const distance = closest.miles + nearby[i].miles + nearby[j].miles;
+        if (score > bestCoverage || (score === bestCoverage && distance < bestDistance)) {
+          best = sources;
+          bestCoverage = score;
+          bestDistance = distance;
+        }
+      }
     }
-    return nearest;
+    return best;
   }
 
   function stationWind(wind) {
@@ -145,14 +180,16 @@ window.WeatherMetarGrid = (() => {
     const sites = [];
     for (const [station, latest] of byHour.at(-1)) {
       const reports = byHour.map(hour => hour.get(station));
-      if (reports.every(Boolean)) sites.push({station, reports, vector: xyz(latest.lat, latest.lon)});
+      if (reports.every(Boolean)) sites.push({
+        station, reports, lat: latest.lat, lon: latest.lon, vector: xyz(latest.lat, latest.lon),
+      });
     }
     if (sites.length < 3) return [];
     sites.sort((a, b) => a.station.localeCompare(b.station));
     const metro = metroAirports.map(({id}) => sites.find(site => site.station === id));
     const points = metro.every(Boolean) ? [blend(metroPoint,
       metro.map(site => ({site, distance: chordSquared(centerVector, site.vector)})), frames, true)] : [];
-    for (const point of grid) points.push(blend(point, nearestThree(point, sites), frames));
+    for (const point of grid) points.push(blend(point, chooseSources(point, sites), frames));
     return points;
   }
 
