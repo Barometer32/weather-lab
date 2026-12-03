@@ -7,7 +7,7 @@ GitHub branch: `rtmetar-default-20261111`.
 
 ## Current pages
 
-- **METAR PLOTS** opens first. A staggered triangular grid uses nominal 45-mile spacing. The Twin Cities plot sits equidistant from KFCM, KMIC, and KMSP and gives them equal weight. Other points keep the closest airport and choose two nearby airports to surround the plot or cover opposite sides where possible. Ties favor the closest group. Contributions use inverse-distance weights. Each airport needs a routine report in all four displayed hours. Click a plot to see its stations and weights. The map shows Fahrenheit temperatures and dewpoints, mph wind barbs, and the live Hopkins sun angle.
+- **METAR PLOTS** opens first. Individual airport symbols appear wherever they fit without overlapping over the four-hour loop. The map gives KMSP, KFCM, and KMIC first priority and excludes KSGS and KANE. Each airport needs a routine report in all four displayed hours. The map shows Fahrenheit temperatures and dewpoints, mph wind barbs, and the live Hopkins sun angle.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.
