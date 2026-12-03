@@ -15,6 +15,8 @@ window.WeatherMetars = (() => {
     "KDSM","KCID","KDVN","KSUX","KALO","KMCW","KDBQ","KSPW","KFOD","KOTM","KBRL","KCBF",
     // North and South Dakota.
     "KGFK","KJMS","KDVL","KFSD","KABR","KATY","KHON","KYKN","KMHE",
+    // Fill gaps between the main regional airports.
+    "KHCD","KFBL","KCBG","KRNH","KJYG",
   ];
   const minimumPlotMiles=30;
   const regionalView=[[43.68,-95.4],[46.85,-92.18]];

@@ -103,7 +103,10 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=
    airport('KMKT',44.2184,-93.9179),airport('KDLH',46.8435,-92.1866),airport('KFAR',46.9207,-96.8157),
    airport('KSTC',45.5442,-94.0516),airport('KFCM',44.8321,-93.4705),airport('KMIC',45.0623,-93.3511),
    airport('KSTP',44.9345,-93.0600),airport('KSGS',44.8571,-93.0328),airport('KANE',45.145,-93.211),
+   airport('KHCD',44.8599,-94.3825),airport('KFBL',44.3290,-93.3131),airport('KCBG',45.5575,-93.2642),
+   airport('KRNH',45.1478,-92.5392),airport('KJYG',43.9864,-94.5580),
  ];
+ map.getSize=()=>({x:1200,y:700});
  const positions=new Map(reports.map((station,i)=>[station.lat,100+55*i]));
  positions.set(rst.lat,positions.get(mspPlot.lat));
  map.latLngToContainerPoint=([lat])=>({x:positions.get(lat),y:200});
@@ -117,7 +120,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=
  const plots=()=>shown.filter(marker=>marker.icon.html.includes('combined-station-plot'));
  const plotted=id=>plots().find(marker=>marker.title.startsWith(id+' ·'));
  const plotIds=()=>plots().map(marker=>marker.title.split(' · ')[0]).sort();
- const cityIds=['KDLH','KFAR','KMKT','KMSP','KRST','KRWF','KSTC'];
+ const cityIds=['KCBG','KDLH','KFAR','KFBL','KHCD','KJYG','KMKT','KMSP','KRNH','KRST','KRWF','KSTC'];
  assert.deepEqual(plotIds(),cityIds.filter(id=>id!=='KRST'),'KMSP wins a screen collision and only the regional cities appear');
  assert.match(plotted('KMSP').icon.html,/class="plot-temp"[^>]*>34<\/text>/);
  assert.match(plotted('KMSP').icon.html,/class="plot-dew"[^>]*>23<\/text>/);
