@@ -97,20 +97,17 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=
  const rst=airport('KRST',43.904,-92.4921);
  const rwf=airport('KRWF',44.5483,-95.0804);
  const nearby=airport('KBDH',rwf.lat+.425,rwf.lon); // Mock a second city about 29 miles from Redwood Falls.
- const otherMetro=['KFCM','KMIC','KSTP','KSGS','KANE'];
+ const otherMetro=['KFCM','KMIC','KSTP','KSGS','KANE','KZIN'];
  const reports=[
-   mspPlot,rst,rwf,nearby,
-   airport('KMKT',44.2184,-93.9179),airport('KDLH',46.8435,-92.1866),airport('KFAR',46.9207,-96.8157),
-   airport('KSTC',45.5442,-94.0516),airport('KFCM',44.8321,-93.4705),airport('KMIC',45.0623,-93.3511),
+   rst,mspPlot,rwf,nearby,
+   airport('KDLH',46.8435,-92.1866),airport('KJMR',45.8885,-93.2690),
+   airport('KFCM',44.8321,-93.4705),airport('KMIC',45.0623,-93.3511),
    airport('KSTP',44.9345,-93.0600),airport('KSGS',44.8571,-93.0328),airport('KANE',45.145,-93.211),
-   airport('KHCD',44.8599,-94.3825),airport('KFBL',44.3290,-93.3131),airport('KCBG',45.5575,-93.2642),
-   airport('KRNH',45.1478,-92.5392),airport('KJYG',43.9864,-94.5580),
-   airport('KDTL',46.8230,-95.8828),airport('KBWP',46.2443,-96.6072),airport('KVVV',45.3041,-96.4246),
-   airport('KMZH',46.4186,-92.8048),airport('KRCX',45.4966,-91.0002),airport('KVOK',43.9392,-90.2532),
+   airport('KZIN',mspPlot.lat+.425,mspPlot.lon),airport('KZOT',mspPlot.lat+.44,mspPlot.lon),
  ];
- map.getSize=()=>({x:1500,y:700});
  const positions=new Map(reports.map((station,i)=>[station.lat,100+55*i]));
  positions.set(rst.lat,positions.get(mspPlot.lat));
+ positions.set(nearby.lat,positions.get(rwf.lat));
  map.latLngToContainerPoint=([lat])=>({x:positions.get(lat),y:200});
  data={...data,history:data.history.map((frame,i)=>({...frame,stations:reports
    .filter(station=>i!==2||station.station!=='KMSP')
@@ -122,30 +119,29 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve)),ids=()=>shown.map(s=
  const plots=()=>shown.filter(marker=>marker.icon.html.includes('combined-station-plot'));
  const plotted=id=>plots().find(marker=>marker.title.startsWith(id+' ·'));
  const plotIds=()=>plots().map(marker=>marker.title.split(' · ')[0]).sort();
- const cityIds=[
-   'KBWP','KCBG','KDLH','KDTL','KFAR','KFBL','KHCD','KJYG','KMKT','KMSP','KMZH','KRCX','KRNH','KRST','KRWF','KSTC','KVOK','KVVV',
- ];
- assert.deepEqual(plotIds(),cityIds.filter(id=>id!=='KRST'),'KMSP wins a screen collision and only the regional cities appear');
+ const eligibleIds=['KBDH','KDLH','KJMR','KMSP','KRST','KRWF','KZOT'];
+ assert.deepEqual(plotIds(),eligibleIds.filter(id=>id!=='KRST'&&id!=='KBDH'),'KMSP wins its screen collision and colliding regional plots are thinned');
  assert.match(plotted('KMSP').icon.html,/class="plot-temp"[^>]*>34<\/text>/);
  assert.match(plotted('KMSP').icon.html,/class="plot-dew"[^>]*>23<\/text>/);
  assert.match(plotted('KMSP').icon.html,/wind-barb/);
 
- positions.set(rst.lat,155);
+ positions.set(rst.lat,100);
+ positions.set(nearby.lat,265);
  callbacks.moveend();
- assert.deepEqual(plotIds(),cityIds,'Zooming in clears screen collisions while preserving geographic spacing');
+ assert.deepEqual(plotIds(),eligibleIds,'Zooming in reveals all eligible stations, including close pairs outside the metro');
  assert.deepEqual(Array.from(plotted('KMSP').position),[mspPlot.lat,mspPlot.lon]);
- positions.set(rwf.lat,-20);
+ positions.set(mspPlot.lat,-20);
  callbacks.moveend();
- assert.deepEqual(plotIds(),cityIds.filter(id=>id!=='KRWF'),'Panning off Redwood Falls does not reveal a station within 30 miles');
- positions.set(rwf.lat,210);
+ assert.deepEqual(plotIds(),eligibleIds.filter(id=>id!=='KMSP'),'Panning off KMSP does not reveal another metro station');
+ positions.set(mspPlot.lat,155);
  callbacks.moveend();
 
  get('metar-plots-timeline').events.input({target:{value:'0'}});
  assert.match(plotted('KMSP').icon.html,/class="plot-temp"[^>]*>31<\/text>/);
  assert.equal(get('metar-timeline').value,'3','The CLOUDS timeline is independent of METAR PLOTS');
  get('metar-plots-timeline').events.input({target:{value:'1'}});
- assert.deepEqual(plotIds(),cityIds.filter(id=>id!=='KDLH'),'Use routine reports only');
+ assert.deepEqual(plotIds(),eligibleIds.filter(id=>id!=='KDLH'),'Use routine reports only');
  get('metar-plots-timeline').events.input({target:{value:'2'}});
- assert.deepEqual(plotIds(),cityIds.filter(id=>id!=='KMSP'),'Missing KMSP leaves the metro without a plot for that hour');
- console.log('METAR PLOTS passed: one metro station, regional spacing, airport readings and independent timeline.');
+ assert.deepEqual(plotIds(),eligibleIds.filter(id=>id!=='KMSP'),'Missing KMSP leaves the metro without a plot for that hour');
+ console.log('METAR PLOTS passed: fixed metro radius, zoom-dependent spacing, airport readings and independent timeline.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

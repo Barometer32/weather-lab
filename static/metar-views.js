@@ -5,21 +5,7 @@ window.WeatherMetars = (() => {
   const time=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
   const endpoint="/api/station-plots?view=loop";
   const historyHours=4,preferred=["KMSP","KFCM","KMIC"];
-  const regionalAirports=[
-    // Twin Cities and requested regional anchors.
-    "KMSP","KMKT","KRWF","KRST","KDLH","KFAR",
-    // Greater Minnesota.
-    "KSTC","KAXN","KBRD","KBJI","KHIB","KINL","KTVF","KCKC","KBDH","KMML","KAEL","KRGK","KOTG",
-    // Wisconsin and Iowa.
-    "KEAU","KLSE","KMSN","KMKE","KGRB","KAUW","KRHI","KASX","KHYR",
-    "KDSM","KCID","KDVN","KSUX","KALO","KMCW","KDBQ","KSPW","KFOD","KOTM","KBRL","KCBF",
-    // North and South Dakota.
-    "KGFK","KJMS","KDVL","KFSD","KABR","KATY","KHON","KYKN","KMHE",
-    // Fill gaps between the main regional airports.
-    "KHCD","KFBL","KCBG","KRNH","KJYG",
-    "KDTL","KBWP","KVVV","KMZH","KRCX","KVOK",
-  ];
-  const minimumPlotMiles=30;
+  const metroCenter={lat:44.8831,lon:-93.2289},metroRadiusMiles=30;
   const regionalView=[[43.68,-95.4],[46.85,-92.18]];
   const windPlotOptions={dot:true,mphBarbs:true,compact:true};
   const cloudAvailable=station=>["CLR","SKC","NSC","NCD","CAVOK","FEW","SCT","BKN","OVC","VV"].includes(model.skyCode(station))&&model.cloudPlotLabel(station)!=="?";
@@ -32,32 +18,38 @@ window.WeatherMetars = (() => {
     return 2*3959*Math.asin(Math.sqrt(haversine));
   }
   function regionalPlots(reports){
-    const byId=new Map(reports.filter(station=>station.reportType==="METAR").map(station=>[station.station,station]));
-    const selected=[];
-    // Apply the distance rule to the entire frame before clipping to the viewport.
-    for(const id of regionalAirports){
-      const station=byId.get(id);
-      if(station&&selected.every(other=>distanceMiles(station,other)>=minimumPlotMiles))selected.push(station);
-    }
-    return selected;
+    const routine=reports.filter(station=>station.reportType==="METAR");
+    const msp=routine.find(station=>station.station==="KMSP");
+    // Keep the metro radius fixed when the KMSP report is missing or offscreen.
+    const outsideMetro=routine.filter(station=>
+      station.station!=="KMSP"&&distanceMiles(station,metroCenter)>=metroRadiusMiles);
+    return msp?[msp,...outsideMetro]:outsideMetro;
+  }
+  function boxesOverlap(a,b,minOverlap){
+    return Math.min(a.right,b.right)-Math.max(a.left,b.left)>minOverlap
+      &&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>minOverlap;
   }
   function plotsCollide(a,b){
+    if(!boxesOverlap(a.bounds,b.bounds,-2))return false;
     return a.boxes.some(first=>b.boxes.some(second=>{
       // Let a barb's halo graze a neighbor. Give numbers and station dots
       // a little extra room so they still read as separate plots.
       const overlap=first.kind==="barb"||second.kind==="barb"?2:-2;
-      return Math.min(first.right,second.right)-Math.max(first.left,second.left)>overlap
-        &&Math.min(first.bottom,second.bottom)-Math.max(first.top,second.top)>overlap;
+      return boxesOverlap(first,second,overlap);
     }));
   }
   function spacePlots(stations,map){
     const selected=[];
     for(const station of stations){
       const {x,y}=map.latLngToContainerPoint([station.lat,station.lon]);
-      const boxes=model.combinedCollisionBoxes(station,windPlotOptions).map(box=>({
-        left:x+box.left,right:x+box.right,top:y+box.top,bottom:y+box.bottom,kind:box.kind,
-      }));
-      const plot={station,boxes};
+      const bounds={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
+      const boxes=model.combinedCollisionBoxes(station,windPlotOptions).map(box=>{
+        const left=x+box.left,right=x+box.right,top=y+box.top,bottom=y+box.bottom;
+        bounds.left=Math.min(bounds.left,left);bounds.right=Math.max(bounds.right,right);
+        bounds.top=Math.min(bounds.top,top);bounds.bottom=Math.max(bounds.bottom,bottom);
+        return {left,right,top,bottom,kind:box.kind};
+      });
+      const plot={station,boxes,bounds};
       if(!selected.some(other=>plotsCollide(plot,other)))selected.push(plot);
     }
     return selected.map(plot=>plot.station);
