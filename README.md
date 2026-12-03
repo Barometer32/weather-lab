@@ -7,7 +7,7 @@ GitHub branch: `rtmetar-default-20261111`.
 
 ## Current pages
 
-- **METAR PLOTS** opens first. KMSP is the only plot within 30 miles of Minneapolis–St. Paul International Airport. Farther out, stations from the hourly feed appear wherever their symbols fit at the current zoom. Plots use individual airport temperatures and dewpoints in Fahrenheit and compact wind barbs in mph. The map includes four hourly frames and the live Hopkins sun angle.
+- **METAR PLOTS** opens first. KMSP is the only plot within 30 miles of Minneapolis–St. Paul International Airport. Regional plots are spaced at least 25 miles apart. Stations need a routine report in each of the four displayed hours and room for their symbols at the current zoom throughout the loop. Plots use individual airport temperatures and dewpoints in Fahrenheit and compact wind barbs in mph. The map includes the live Hopkins sun angle.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.

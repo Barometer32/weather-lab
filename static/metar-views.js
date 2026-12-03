@@ -6,6 +6,8 @@ window.WeatherMetars = (() => {
   const endpoint="/api/station-plots?view=loop";
   const historyHours=4,preferred=["KMSP","KFCM","KMIC"];
   const metroCenter={lat:44.8831,lon:-93.2289},metroRadiusMiles=30;
+  const regionalSpacingMiles=25;
+  const plotPriority=["KMSP","KMKT","KRWF","KRST","KSTC","KDLH","KFAR"];
   const regionalView=[[43.68,-95.4],[46.85,-92.18]];
   const windPlotOptions={dot:true,mphBarbs:true,compact:true};
   const cloudAvailable=station=>["CLR","SKC","NSC","NCD","CAVOK","FEW","SCT","BKN","OVC","VV"].includes(model.skyCode(station))&&model.cloudPlotLabel(station)!=="?";
@@ -17,13 +19,21 @@ window.WeatherMetars = (() => {
       Math.cos(latA)*Math.cos(latB)*Math.sin((b.lon-a.lon)*radians/2)**2;
     return 2*3959*Math.asin(Math.sqrt(haversine));
   }
-  function regionalPlots(reports){
-    const routine=reports.filter(station=>station.reportType==="METAR");
-    const msp=routine.find(station=>station.station==="KMSP");
-    // Keep the metro radius fixed when the KMSP report is missing or offscreen.
-    const outsideMetro=routine.filter(station=>
-      station.station!=="KMSP"&&distanceMiles(station,metroCenter)>=metroRadiusMiles);
-    return msp?[msp,...outsideMetro]:outsideMetro;
+  function regionalPlotSites(frames){
+    const byHour=frames.map(frame=>new Map(frame.stations.filter(station=>station.reportType==="METAR")
+      .map(station=>[station.station,station])));
+    const ids=new Set([...plotPriority,...byHour.at(-1).keys()]);
+    const selected=[];
+    for(const id of ids){
+      const reports=byHour.map(hour=>hour.get(id));
+      if(reports.some(report=>!report))continue;
+      const station=reports.at(-1);
+      // Keep the metro radius fixed whether or not KMSP has a complete loop.
+      if(id!=="KMSP"&&distanceMiles(station,metroCenter)<metroRadiusMiles)continue;
+      if(selected.some(site=>distanceMiles(station,site.at(-1))<regionalSpacingMiles))continue;
+      selected.push(reports);
+    }
+    return selected;
   }
   function boxesOverlap(a,b,minOverlap){
     return Math.min(a.right,b.right)-Math.max(a.left,b.left)>minOverlap
@@ -38,21 +48,29 @@ window.WeatherMetars = (() => {
       return boxesOverlap(first,second,overlap);
     }));
   }
-  function spacePlots(stations,map){
+  function projectPlot(station,{x,y}){
+    const bounds={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
+    const boxes=model.combinedCollisionBoxes(station,windPlotOptions).map(box=>{
+      const left=x+box.left,right=x+box.right,top=y+box.top,bottom=y+box.bottom;
+      bounds.left=Math.min(bounds.left,left);bounds.right=Math.max(bounds.right,right);
+      bounds.top=Math.min(bounds.top,top);bounds.bottom=Math.max(bounds.bottom,bottom);
+      return {left,right,top,bottom,kind:box.kind};
+    });
+    return {boxes,bounds};
+  }
+  function spacePlots(sites,map){
+    const size=map.getSize();
     const selected=[];
-    for(const station of stations){
-      const {x,y}=map.latLngToContainerPoint([station.lat,station.lon]);
-      const bounds={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
-      const boxes=model.combinedCollisionBoxes(station,windPlotOptions).map(box=>{
-        const left=x+box.left,right=x+box.right,top=y+box.top,bottom=y+box.bottom;
-        bounds.left=Math.min(bounds.left,left);bounds.right=Math.max(bounds.right,right);
-        bounds.top=Math.min(bounds.top,top);bounds.bottom=Math.max(bounds.bottom,bottom);
-        return {left,right,top,bottom,kind:box.kind};
-      });
-      const plot={station,boxes,bounds};
-      if(!selected.some(other=>plotsCollide(plot,other)))selected.push(plot);
+    for(const reports of sites){
+      const points=reports.map(station=>map.latLngToContainerPoint([station.lat,station.lon]));
+      if(points.some(p=>p.x<0||p.y<0||p.x>size.x||p.y>size.y))continue;
+      // Keep the same set of plots while stepping through any of the four hours.
+      const plots=reports.map((station,i)=>projectPlot(station,points[i]));
+      if(!selected.some(other=>plots.some((plot,i)=>plotsCollide(plot,other.plots[i])))){
+        selected.push({plots,reports});
+      }
     }
-    return selected.map(plot=>plot.station);
+    return selected.map(site=>site.reports);
   }
   function readyWindow(history){
     // Stage partial arrivals outside the viewer. A new batch must retain at
@@ -76,6 +94,7 @@ window.WeatherMetars = (() => {
     const panel=el(id),button=el("refresh-"+prefix),slider=control("timeline"),label=control("time"),status=control("status");
     const active=new Map(),plotCache=new WeakMap();
     let map,markers,index=0,followLatest=true,moving=false,defaultSites=[];
+    let regionalSites=[],visiblePlotSites;
     const isVisible=()=>activeView?.id===id&&!panel.hidden;
     function reset(){
       if(!map)return;
@@ -93,7 +112,7 @@ window.WeatherMetars = (() => {
       for(const [kind,opacity] of [["uscounties",.2],["usstates",.8]])L.tileLayer(`https://mesonet.agron.iastate.edu/c/tile.py/1.0.0/${kind}/{z}/{x}/{y}.png`,{opacity,attribution:"Boundaries: Iowa Environmental Mesonet"}).addTo(map);
       markers=L.layerGroup().addTo(map);
       map.on("movestart",()=>{moving=true;});
-      map.on("moveend",()=>{moving=false;render();});
+      map.on("moveend",()=>{moving=false;visiblePlotSites=null;render();});
     }
     function prepareDefaultSites(){
       // Keep the default zoom calculation based on the full label widths of the
@@ -124,14 +143,14 @@ window.WeatherMetars = (() => {
       if(followLatest){const last=hours.findLastIndex(f=>f.stations.length);index=last<0?hours.length-1:last;}
       index=Math.max(0,Math.min(index,hours.length-1));
       const frame=hours[index];
-      const reports=clouds?frame.stations:regionalPlots(frame.stations);
-      const inView=visible(reports);
-      draw(clouds?inView:spacePlots(inView,map));
+      const drawn=clouds?visible(frame.stations)
+        :(visiblePlotSites??=spacePlots(regionalSites,map)).map(reports=>reports[index]);
+      draw(drawn);
       slider.max=String(hours.length-1);slider.value=String(index);slider.disabled=hours.length<2;
       slider.style.setProperty("--progress",`${hours.length>1?100*index/(hours.length-1):0}%`);
       label.textContent=`${data._savedCopy?"Saved · ":""}${time.format(new Date(frame.hour))} · ${index+1}/${hours.length}`;
       slider.setAttribute("aria-valuetext",label.textContent);
-      status.textContent=`${reports.length} airport reports for this hour${data.stale?" · Background updates delayed":""}`;
+      status.textContent=`${clouds?frame.stations.length:regionalSites.length} airport reports for this hour${data.stale?" · Background updates delayed":""}`;
     }
     function draw(drawn){
       const keep=new Set(drawn.map(s=>s.station));
@@ -161,6 +180,10 @@ window.WeatherMetars = (() => {
     }
     function update(previous){
       if(clouds)prepareDefaultSites();
+      else {
+        regionalSites=regionalPlotSites(data.history);
+        visiblePlotSites=null;
+      }
       const hour=previous?.history[index]?.hour;
       const restored=!followLatest&&hour?data.history.findIndex(frame=>frame.hour===hour):-1;
       index=restored>=0?restored:followLatest?data.history.length-1:0;
