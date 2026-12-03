@@ -3,7 +3,7 @@
 window.WeatherMetarGrid = (() => {
   const earthMiles = 3958.76;
   const radians = Math.PI / 180;
-  const spacing = 40;
+  const spacing = 50;
   const rowSpacing = Math.sqrt(3) / 2;
   const mphPerKnot = 1.150779;
   const metroAirports = [
