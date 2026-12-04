@@ -51,8 +51,8 @@ def check_layout(base):
     assert 'id="tab-mesonet"' not in html and '<section id="mesonet"' not in html
     assert '/static/avgmetar.js' not in html
     assert '/static/metar-plots.js' not in html
-    assert '/static/metar-grid.js' not in html
-    assert '/static/metar-views.js?v=airport-plots-v5' in html
+    assert '/static/metar-grid.js?v=staggered-45mi-surrounded-v1' in html
+    assert '/static/metar-views.js?v=metar-staggered-surrounded-v1' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
     assert '/static/prepared-data.js?v=individual-plots-v1' in html
@@ -99,7 +99,7 @@ def check_removed(base):
     for path in ("/api/current", "/api/observations", "/static/observations.js", "/static/metar-plots.js", "/static/avgmetar.js", "/api/tempest", "/static/tempest-views.js", "/api/airport-observations", "/static/airport-observations.js", "/api/rapmet", "/static/rapmet-views.js", "/static/rapmet-stations.json", "/api/satellite/02", "/api/prepared/satellite/02/20261114230000.jpg", "/api/conditions", "/static/conditions-model.js", "/static/conditions-views.js", "/api/rtmetar", "/api/mesonet", "/static/mesonet-views.js", "/api/observations/current", "/api/observations/rtma", "/static/current-observations.js", "/static/rtma-observations.js",
                  "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/lamp-hourly.js", "/static/hrmetar.js", "/api/expmetar", "/static/expmetar.js",
                  "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js",
-                 "/api/nbm", "/static/nbm.js", "/static/nbm-text.js", "/static/nbm-grid.js", "/static/metar-grid.js"):
+                 "/api/nbm", "/static/nbm.js", "/static/nbm-text.js", "/static/nbm-grid.js"):
         try:
             read(base, path)
         except HTTPError as error:

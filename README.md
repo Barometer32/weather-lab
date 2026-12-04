@@ -7,7 +7,7 @@ GitHub branch: `rtmetar-default-20261111`.
 
 ## Current pages
 
-- **METAR PLOTS** opens first. Individual airport symbols appear wherever they fit over the four-hour loop. The map gives KMSP first priority and excludes KFCM, KMIC, KSGS, KANE, and KSTP. Each airport needs a routine report in all four displayed hours. The map shows Fahrenheit temperatures and dewpoints, mph wind barbs, and the live Hopkins sun angle.
+- **METAR PLOTS** opens first. The 45-mile staggered grid uses equal weights for KFCM, KMIC, and KMSP at its Twin Cities center. Elsewhere, each point uses three stations within 90 miles that surround it, favoring even angles and shorter distances. The average weights nearer stations more heavily. A point is omitted when three nearby stations cannot surround it. The same routine-report stations contribute across the four-hour loop. Each plot shows Fahrenheit temperature and dewpoint and mph wind barbs. Tap a plot for source distances and weights. The header shows the live Hopkins sun angle.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.
