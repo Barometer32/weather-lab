@@ -41,7 +41,7 @@ def check_layout(base):
     assert 'rtma-observations.js' not in html
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
-    assert '/static/metar-model.js?v=airport-barb-tips-v1' in html
+    assert '/static/metar-model.js?v=cloud-strict-spacing-v1' in html
     assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["metar", "clouds", "radar", "satellite", "forecast", "air-quality"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
@@ -52,7 +52,7 @@ def check_layout(base):
     assert '/static/avgmetar.js' not in html
     assert '/static/metar-plots.js' not in html
     assert '/static/metar-grid.js' not in html
-    assert '/static/metar-views.js?v=airport-plots-v4' in html
+    assert '/static/metar-views.js?v=airport-plots-v5' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
     assert '/static/prepared-data.js?v=individual-plots-v1' in html

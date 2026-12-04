@@ -145,7 +145,7 @@ window.WeatherStationModel = (() => {
   }
   function combinedCollisionBoxes(station,options={}){
     const {dot=false,mphBarbs=false,celsius=false,compact=false}=options,c=combined,w=combinedWind(station.wind,mphBarbs,compact);
-    const boxes=[],add=(left,right,top,bottom,kind="text",tip=false)=>boxes.push({left:left*scale,right:right*scale,top:top*scale,bottom:bottom*scale,kind,tip});
+    const boxes=[],add=(left,right,top,bottom,kind="text")=>boxes.push({left:left*scale,right:right*scale,top:top*scale,bottom:bottom*scale,kind});
     function text(x,y,label,anchor="end",small=false,kind="text"){
       const width=textWidth(label,small),left=anchor==="end"?x-width:anchor==="middle"?x-width/2:x;
       add(left-2,left+width+2,y-(small?10:13),y+3,kind);
@@ -161,24 +161,19 @@ window.WeatherStationModel = (() => {
       const angle=w.rotation*Math.PI/180;
       const rotate=([x,y])=>[barbScale*(x*Math.cos(angle)-y*Math.sin(angle)),barbScale*(x*Math.sin(angle)+y*Math.cos(angle))];
       const lines=dot?[[[0,0],w.lines[0][1]],...w.lines.slice(1)]:w.lines;
-      // Mark the outer third so the map can allow contact at the tip.
-      const tipStart=w.lines[0][1][1]*2/3;
       // Small rectangles follow each painted segment, including its white halo,
       // rather than reserving the empty corners of a whole rotated barb.
       for(const line of lines){
-        const [[,startY],[,endY]]=line;
-        const deltaY=endY-startY;
         const [a,b]=line.map(rotate),steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/4));
         for(let i=0;i<steps;i++){
           const x=a[0]+(b[0]-a[0])*i/steps,y=a[1]+(b[1]-a[1])*i/steps;
           const xx=a[0]+(b[0]-a[0])*(i+1)/steps,yy=a[1]+(b[1]-a[1])*(i+1)/steps;
-          const tip=startY+Math.max(deltaY*i,deltaY*(i+1))/steps<=tipStart;
-          add(Math.min(x,xx)-2,Math.max(x,xx)+2,Math.min(y,yy)-2,Math.max(y,yy)+2,"barb",tip);
+          add(Math.min(x,xx)-2,Math.max(x,xx)+2,Math.min(y,yy)-2,Math.max(y,yy)+2,"barb");
         }
       }
       for(const points of w.pennants){
         const rotated=points.map(rotate);
-        add(Math.min(...rotated.map(p=>p[0]))-2,Math.max(...rotated.map(p=>p[0]))+2,Math.min(...rotated.map(p=>p[1]))-2,Math.max(...rotated.map(p=>p[1]))+2,"barb",points.every(([,y])=>y<=tipStart));
+        add(Math.min(...rotated.map(p=>p[0]))-2,Math.max(...rotated.map(p=>p[0]))+2,Math.min(...rotated.map(p=>p[1]))-2,Math.max(...rotated.map(p=>p[1]))+2,"barb");
       }
     }
     return boxes;

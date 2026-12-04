@@ -4,8 +4,9 @@ window.WeatherMetars = (() => {
   const el=id=>document.getElementById(id),model=window.WeatherStationModel;
   const time=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
   const endpoint="/api/station-plots?view=loop";
-  const historyHours=4,preferred=["KMSP","KFCM","KMIC"];
-  const plotExclusions=new Set(["KSGS","KSTP","KANE"]);
+  const historyHours=4;
+  const cloudViewAirports=["KMSP","KFCM","KMIC"];
+  const plotExclusions=new Set(["KFCM","KMIC","KSGS","KANE","KSTP"]);
   const regionalView=[[43.68,-95.4],[46.85,-92.18]];
   const windPlotOptions={dot:true,mphBarbs:true,compact:true};
   const cloudAvailable=station=>["CLR","SKC","NSC","NCD","CAVOK","FEW","SCT","BKN","OVC","VV"].includes(model.skyCode(station))&&model.cloudPlotLabel(station)!=="?";
@@ -15,17 +16,17 @@ window.WeatherMetars = (() => {
     const byHour=frames.map(frame=>new Map(frame.stations
       .filter(station=>station.reportType==="METAR"&&!plotExclusions.has(station.station))
       .map(station=>[station.station,station])));
-    const ids=new Set([...preferred,...byHour.at(-1).keys()]);
+    // Give KMSP first choice when spacing the airport plots.
+    const ids=new Set(["KMSP",...byHour.at(-1).keys()]);
     return [...ids].map(id=>byHour.map(hour=>hour.get(id))).filter(reports=>reports.every(Boolean));
   }
   function boxesOverlap(a,b,padding){
     return a.right+padding>b.left&&b.right+padding>a.left
       &&a.bottom+padding>b.top&&b.bottom+padding>a.top;
   }
-  function plotsCollide(a,b,allowBarbTip){
+  function plotsCollide(a,b){
     if(!boxesOverlap(a.bounds,b.bounds,2))return false;
     return a.boxes.some(first=>b.boxes.some(second=>{
-      if(allowBarbTip&&(first.tip||second.tip))return false;
       const padding=first.kind==="barb"||second.kind==="barb"?0:2;
       return boxesOverlap(first,second,padding);
     }));
@@ -36,31 +37,21 @@ window.WeatherMetars = (() => {
       const left=x+box.left,right=x+box.right,top=y+box.top,bottom=y+box.bottom;
       bounds.left=Math.min(bounds.left,left);bounds.right=Math.max(bounds.right,right);
       bounds.top=Math.min(bounds.top,top);bounds.bottom=Math.max(bounds.bottom,bottom);
-      return {left,right,top,bottom,kind:box.kind,tip:box.tip};
+      return {left,right,top,bottom,kind:box.kind};
     });
     return {boxes,bounds};
   }
   function spacePlots(sites,map){
     const size=map.getSize();
-    const metro=[],regional=[];
+    const selected=[];
     for(const reports of sites){
       const points=reports.map(station=>map.latLngToContainerPoint([station.lat,station.lon]));
       if(points.some(p=>p.x<0||p.y<0||p.x>size.x||p.y>size.y))continue;
       // Keep the same set of plots while stepping through any of the four hours.
       const plots=reports.map((station,i)=>projectPlot(station,points[i]));
-      (preferred.includes(reports[0].station)?metro:regional).push({plots,reports});
-    }
-    const collide=(a,b,allowBarbTip=false)=>a.plots.some((plot,i)=>plotsCollide(plot,b.plots[i],allowBarbTip));
-    let selected=[];
-    // Pack the priority airports first, allowing their barb tips to touch.
-    for(let mask=1;mask<(1<<metro.length);mask++){
-      const group=metro.filter((_,i)=>mask&(1<<i));
-      if(group.length>selected.length&&group.every((site,i)=>group.slice(0,i).every(other=>!collide(site,other,true)))){
-        selected=group;
+      if(!selected.some(other=>plots.some((plot,i)=>plotsCollide(plot,other.plots[i])))){
+        selected.push({reports,plots});
       }
-    }
-    for(const site of regional){
-      if(!selected.some(other=>collide(site,other)))selected.push(site);
     }
     return selected.map(site=>site.reports);
   }
@@ -95,7 +86,7 @@ window.WeatherMetars = (() => {
         map.fitBounds(regionalView,{padding:[32,32],animate:false});
         return;
       }
-      const view=saved||window.WeatherDefaultViews?.metar(defaultSites,map.getSize(),preferred)||{center:[44.945,-93.343],zoom:9};
+      const view=saved||window.WeatherDefaultViews?.metar(defaultSites,map.getSize(),cloudViewAirports)||{center:[44.945,-93.343],zoom:9};
       map.setView(view.center,view.zoom,{animate:false});
     }
     function init(){
@@ -111,7 +102,7 @@ window.WeatherMetars = (() => {
       // three metro airports across the loop. Rendering does not use this fit.
       const bySite=new Map();
       for(const frame of data.history)for(const station of frame.stations){
-        if(!preferred.includes(station.station)||!cloudAvailable(station))continue;
+        if(!cloudViewAirports.includes(station.station)||!cloudAvailable(station))continue;
         const old=bySite.get(station.station);
         const f=model.cloudFootprint(station);
         bySite.set(station.station,{station,

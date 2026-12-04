@@ -34,7 +34,7 @@ const history = Array.from({length: 4}, (_, i) => ({
 (async () => {
   const map = viewer({history}, {width: 1800, height: 1300, zoom: 11});
   await map.mode('metar');
-  const visible = ['KFCM', 'KMIC', 'KMSP', 'KWES'];
+  const visible = ['KMSP', 'KWES'];
   for (let i = 0; i < 4; i++) {
     map.frame(i, 'metar');
     assert.deepEqual(map.ids(), visible, 'Only complete, nonoverlapping station plots appear in every frame');
@@ -45,41 +45,17 @@ const history = Array.from({length: 4}, (_, i) => ({
   }
   map.zoom(5);
   assert.ok(map.marker('KMSP') && !map.marker('KAAA'), 'KMSP wins a collision against an ordinary station');
-  assert.ok(['KFCM', 'KMIC'].some(id => !map.marker(id)), 'Tight zoom does not force overlapping metro plots');
   const closer = viewer({history}, {width: 2800, height: 2200, zoom: 12});
   await closer.mode('metar');
   assert.ok(closer.marker('KEAS') && closer.marker('KWES'), 'A neighboring plot appears when zoom clears the wind barb');
+  const excluded = ['KFCM', 'KMIC', 'KSGS', 'KANE', 'KSTP'];
+  for (const id of excluded) {
+    assert.ok(!closer.marker(id), `${id} stays hidden when there is room for its plot`);
+  }
   const clouds = viewer({history}, {width: 1800, height: 1300, zoom: 11});
   await clouds.load();
-  assert.ok(clouds.marker('KSGS') && clouds.marker('KSTP') && clouds.marker('KANE') && clouds.marker('KGAP'));
-  // Wind directions from the Dec. 3 loop where Flying Cloud was hidden.
-  const metroReports = [
-    ['KFCM', [[20, 8.1], [60, 9.2], [70, 4.6], [30, 4.6]]],
-    ['KMIC', [[20, 8.1], [40, 6.9], [60, 6.9], [40, 5.8]]],
-    ['KMSP', [[50, 10.4], [40, 9.2], [80, 11.5], [60, 5.8]]],
-  ];
-  const screenshotHistory = history.map((frame, i) => ({
-    ...frame,
-    stations: metroReports.map(([id, observations]) => {
-      const [direction, speedMph] = observations[i];
-      return {...stations.find(station => station.station === id), wind: {direction, speedMph}};
-    }),
-  }));
-  const metro = viewer({history: screenshotHistory},
-    {width: 1495, height: 610, zoom: 8.25, center: [44.673, -93.536]});
-  await metro.mode('metar');
-  for (let i = 0; i < 4; i++) {
-    metro.frame(i, 'metar');
-    assert.deepEqual(metro.ids(), ['KFCM', 'KMIC', 'KMSP'], 'Flying Cloud fits in every hour at the screenshot zoom');
+  for (const id of [...excluded, 'KMSP', 'KGAP']) {
+    assert.ok(clouds.marker(id), `${id} is still on CLOUDS`);
   }
-  const regularIcon = metro.marker('KFCM').icon.html;
-  metro.zoom(8.5);
-  assert.equal(metro.marker('KFCM').icon.html, regularIcon, 'Zooming in preserves the full-size barb');
-  assert.match(regularIcon, /data-mph="5"/, 'The barb retains its mph feathers');
-  metro.zoom(8.25);
-  assert.equal(metro.marker('KFCM').icon.html, regularIcon, 'The closer spacing keeps the full-size barb');
-  metro.zoom(8);
-  assert.ok(!metro.marker('KFCM') && metro.marker('KMSP'), 'A conflict farther down the shaft still hides the plot');
-
   console.log('METAR PLOTS passed: individual reports, metro priority, plot-only exclusions, and steady overlap filtering.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
