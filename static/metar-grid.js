@@ -168,10 +168,24 @@ window.WeatherMetarGrid = (() => {
     });
   }
 
-  function estimateLoop(frames) {
-    const byHour = frames.map(({stations}) => new Map(stations.filter(report => report.reportType === "METAR"
+  function reportingAirports({stations}) {
+    return new Map(stations.filter(report => report.reportType === "METAR"
       && [report.lat, report.lon, report.tempF].every(Number.isFinite))
-      .map(report => [report.station, report])));
+      .map(report => [report.station, report]));
+  }
+
+  function estimateMetro(frame, airports = reportingAirports(frame)) {
+    const reports = metroAirports.map(({id}) => airports.get(id));
+    if (!reports.every(Boolean)) return null;
+    const sources = reports.map(report => ({
+      site: {station: report.station, reports: [report]},
+      distance: chordSquared(centerVector, xyz(report.lat, report.lon)),
+    }));
+    return blend(metroPoint, sources, [frame], true)[0];
+  }
+
+  function estimateLoop(frames) {
+    const byHour = frames.map(reportingAirports);
     // Use the same reporting stations in all four frames so the blend is
     // comparable when stepping through the loop.
     const sites = [];
@@ -183,9 +197,8 @@ window.WeatherMetarGrid = (() => {
     }
     if (sites.length < 3) return [];
     sites.sort((a, b) => a.station.localeCompare(b.station));
-    const metro = metroAirports.map(({id}) => sites.find(site => site.station === id));
-    const points = metro.every(Boolean) ? [blend(metroPoint,
-      metro.map(site => ({site, distance: chordSquared(centerVector, site.vector)})), frames, true)] : [];
+    const metro = frames.map((frame, i) => estimateMetro(frame, byHour[i]));
+    const points = metro.every(Boolean) ? [metro] : [];
     for (const point of grid) {
       const sources = chooseSources(point, sites);
       if (sources) points.push(blend(point, sources, frames));
@@ -193,5 +206,5 @@ window.WeatherMetarGrid = (() => {
     return points;
   }
 
-  return {estimateLoop};
+  return {estimateLoop, estimateMetro};
 })();

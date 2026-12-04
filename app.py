@@ -456,23 +456,76 @@ def satellite_api(product):
         return jsonify(error="Satellite imagery is unavailable. Please try Refresh images."), 502
 
 
+def saved_station_plot_loop(now):
+    from metar_clouds import LOOP_VERSION
+
+    try:
+        saved = prepared_hourly_snapshot("metar-loop")
+    except ValueError:
+        return None
+    if not saved or saved.get("loopVersion") != LOOP_VERSION or len(saved.get("history", [])) != 4:
+        return None
+    latest = datetime.fromisoformat(saved["history"][-1]["hour"].replace("Z", "+00:00"))
+    stale = saved.get("stale", False) or latest < now.replace(minute=0, second=0, microsecond=0)-timedelta(hours=1)
+    return {**saved, "stale": stale, "serverTime": iso(now)}
+
+
+@app.get("/api/current")
+def current_api():
+    from metar_clouds import current, ready_plot_frames
+
+    headers = {"Cache-Control": "no-store"}
+    try:
+        now = utcnow()
+        saved = saved_station_plot_loop(now)
+        try:
+            archive = prepared_hourly_snapshot("metar-clouds")
+        except ValueError:
+            archive = None
+        history = (archive or {}).get("history", [])
+        if saved:
+            loop = saved["history"]
+            checked_at, stale = saved["checkedAt"], saved["stale"]
+        elif archive:
+            normalized = current(archive, now)
+            history = normalized["history"]
+            loop = ready_plot_frames(history)
+            checked_at, stale = normalized["checkedAt"], normalized["stale"]
+        else:
+            loop = []
+        if not loop:
+            return jsonify(error="Hourly Twin Cities reports are being prepared."), 503, headers
+
+        # Prefer the exact four hours published to METARS, including corrections.
+        by_hour = {frame["hour"]: frame["stations"] for frame in [*history, *loop]}
+        last_hour = datetime.fromisoformat(loop[-1]["hour"].replace("Z", "+00:00"))
+        hours = [iso(last_hour - timedelta(hours=i)) for i in reversed(range(12))]
+        keys = ("station", "lat", "lon", "reportType", "tempF", "dewpointF", "wind")
+        metro_history = [
+            {"hour": hour, "stations": [
+                {key: station[key] for key in keys if key in station}
+                for station in by_hour.get(hour, []) if station["station"] in STATIONS
+            ]}
+            for hour in hours
+        ]
+        return jsonify(history=metro_history, checkedAt=checked_at, stale=stale, serverTime=iso(now)), 200, headers
+    except Exception:
+        app.logger.exception("Prepared Twin Cities observations unavailable")
+        return jsonify(error="Twin Cities reports are unavailable. Please refresh shortly."), 502, headers
+
+
 @app.get("/api/station-plots")
 def station_plots_api():
-    from metar_clouds import current, ready_plot_frames, LOOP_VERSION
+    from metar_clouds import current, ready_plot_frames
     try:
         now = utcnow()
         compact = request.args.get("view") == "loop"
         if compact:
             # The collector has already selected, validated and slimmed these
             # four hours. Opening the page never rebuilds the regional archive.
-            try:
-                saved = prepared_hourly_snapshot("metar-loop")
-            except ValueError:
-                saved = None
-            if saved and saved.get("loopVersion") == LOOP_VERSION and len(saved.get("history", [])) == 4:
-                latest = datetime.fromisoformat(saved["history"][-1]["hour"].replace("Z", "+00:00"))
-                stale = saved.get("stale", False) or latest < now.replace(minute=0, second=0, microsecond=0)-timedelta(hours=1)
-                response = jsonify({**saved, "stale": stale, "serverTime": iso(now)})
+            saved = saved_station_plot_loop(now)
+            if saved:
+                response = jsonify(saved)
                 response.headers["Cache-Control"] = "no-store"
                 response.headers["Vary"] = "Accept-Encoding"
                 if request.accept_encodings["gzip"] > 0 and len(response.data) >= 10_000:

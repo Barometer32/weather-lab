@@ -7,7 +7,8 @@ GitHub branch: `rtmetar-default-20261111`.
 
 ## Current pages
 
-- **METAR PLOTS** opens first. The 45-mile staggered grid uses equal weights for KFCM, KMIC, and KMSP at its Twin Cities center. Elsewhere, each point uses three stations within 90 miles that surround it, favoring even angles and shorter distances. The average weights nearer stations more heavily. A point is omitted when three nearby stations cannot surround it. The same routine-report stations contribute across the four-hour loop. Each plot shows Fahrenheit temperature and dewpoint and mph wind barbs. Tap a plot for source distances and weights. The header shows the live Hopkins sun angle.
+- **CURRENT** opens first with the Twin Cities average of KMSP, KFCM, and KMIC, a live sun angle, and the last 12 hourly slots. It uses the same airport reports and blend as the Twin Cities point on METARS.
+- **METARS** uses averaged regional plots. The 45-mile staggered grid uses equal weights for KFCM, KMIC, and KMSP at its Twin Cities center. Elsewhere, each point uses three stations within 90 miles that surround it, favoring even angles and shorter distances. The average weights nearer stations more heavily. A point is omitted when three nearby stations cannot surround it. The same routine-report stations contribute across the four-hour loop. Each plot shows Fahrenheit temperature and dewpoint and mph wind barbs. Tap a plot for source distances and weights. The header shows the live Hopkins sun angle.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.
@@ -26,7 +27,7 @@ GitHub branch: `rtmetar-default-20261111`.
 | weather-live-forecast | /collect/forecast |
 | weather-live-air-quality | /collect/air-quality |
 
-Airport reports for METAR PLOTS and CLOUDS are checked every two minutes. Forecast checks every five minutes. Page views read saved objects without triggering collection.
+Airport reports for CURRENT, METARS, and CLOUDS are checked every two minutes. Forecast checks every five minutes. Page views read saved objects without triggering collection.
 
 ## Operate
 
@@ -53,4 +54,4 @@ python3 -m pytest -q
 for test in tests/*.test.js; do node "$test" || exit; done
 ```
 
-`verify_weather_release.py https://weather-lab.cloud.run --all-products` checks METAR PLOTS, CLOUDS, imagery and the other retained products. `metar_history.py` retains the bounded official archive reader used by map recovery. `data-lifecycle.json` and `extend_satellite_lifecycle.py` document and preserve the weather bucket's existing retention rules.
+`verify_weather_release.py https://weather-lab.cloud.run --all-products` checks CURRENT, METARS, CLOUDS, imagery and the other retained products. `metar_history.py` retains the bounded official archive reader used by map recovery. `data-lifecycle.json` and `extend_satellite_lifecycle.py` document and preserve the weather bucket's existing retention rules.
