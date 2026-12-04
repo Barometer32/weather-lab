@@ -72,13 +72,14 @@ const history = Array.from({length: 4}, (_, i) => ({
     metro.frame(i, 'metar');
     assert.deepEqual(metro.ids(), ['KFCM', 'KMIC', 'KMSP'], 'Flying Cloud fits in every hour at the screenshot zoom');
   }
-  const shortIcon = metro.marker('KFCM').icon.html;
-  metro.zoom(8.5);
   const regularIcon = metro.marker('KFCM').icon.html;
-  assert.notEqual(regularIcon, shortIcon, 'Zooming in restores the regular barb');
-  assert.match(shortIcon, /data-mph="5"/, 'The shorter barb retains its mph feathers');
+  metro.zoom(8.5);
+  assert.equal(metro.marker('KFCM').icon.html, regularIcon, 'Zooming in preserves the full-size barb');
+  assert.match(regularIcon, /data-mph="5"/, 'The barb retains its mph feathers');
   metro.zoom(8.25);
-  assert.equal(metro.marker('KFCM').icon.html, shortIcon, 'Zooming back restores the shorter barb');
+  assert.equal(metro.marker('KFCM').icon.html, regularIcon, 'The closer spacing keeps the full-size barb');
+  metro.zoom(8);
+  assert.ok(!metro.marker('KFCM') && metro.marker('KMSP'), 'A conflict farther down the shaft still hides the plot');
 
   console.log('METAR PLOTS passed: individual reports, metro priority, plot-only exclusions, and steady overlap filtering.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

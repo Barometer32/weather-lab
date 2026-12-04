@@ -87,7 +87,7 @@ window.WeatherStationModel = (() => {
   const combined={width:88,height:72,x:40,y:36,tempX:-7.5,tempY:-5,dewX:-7.5,dewY:14,ceilingX:8,ceilingY:4};
   const barbScale=1.1448,barbLengthScale=.9405;
   const numeric=v=>Number.isFinite(v)?String(Math.round(v)):"—";
-  function combinedWind(wind={},mphBarbs=false,compact=false,staffScale=1){
+  function combinedWind(wind={},mphBarbs=false,compact=false){
     wind=wind||{};
     const mph=windMph(wind),speed=Number.isFinite(mph)&&mph>=0?mph:null;
     const knots=Number.isFinite(wind.speedKnots)&&wind.speedKnots>=0?wind.speedKnots:speed==null?null:speed/1.150779;
@@ -99,7 +99,7 @@ window.WeatherStationModel = (() => {
     if(featherSpeed===0)return {kind:"calm",speed,...units,points:[]};
     const flags=Math.floor(featherSpeed/50),full=Math.floor((featherSpeed%50)/10),half=featherSpeed%10>=5;
     // Extend the staff 5%; feather dimensions and spacing stay unchanged.
-    const length=1.05*Math.max(28*staffScale,6+flags*8+full*5+(half?5:0));
+    const length=1.05*Math.max(28,6+flags*8+full*5+(half?5:0));
     const lines=[[[0,-5.9],[0,-length]]],pennants=[];
     let y=-length;
     for(let i=0;i<flags;i++){pennants.push([[0,y],[9.5,y-4.8],[0,y+6]]);y+=8;}
@@ -121,8 +121,8 @@ window.WeatherStationModel = (() => {
     const flags=wind.pennants.map(points=>`<polygon class="wind-flag" points="${points.map(p=>p.join(",")).join(" ")}" fill="#111" stroke="white" stroke-width="1.2" paint-order="stroke fill"/>`).join("");
     return `<g class="wind-barb" data-${wind.roundedMph===undefined?`knots="${wind.roundedKnots}"`:`mph="${wind.roundedMph}"`} transform="translate(${combined.x} ${combined.y}) rotate(${wind.rotation}) scale(${barbScale})"><path class="wind-barb-halo" d="${path}" fill="none" stroke="white" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/><path class="wind-shaft" d="${path}" fill="none" stroke="#111" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>${flags}</g>`;
   }
-  function combinedStationModel(station,{mesonet=false,dot=false,mphBarbs=false,celsius=false,compact=false,staffScale=1}={}){
-    const w=combinedWind(station.wind,mphBarbs,compact,staffScale),c=combined,ceiling=dot||mesonet&&!skyCode(station)?"":cloudPlotLabel(station);
+  function combinedStationModel(station,{mesonet=false,dot=false,mphBarbs=false,celsius=false,compact=false}={}){
+    const w=combinedWind(station.wind,mphBarbs,compact),c=combined,ceiling=dot||mesonet&&!skyCode(station)?"":cloudPlotLabel(station);
     const text=(cls,x,y,value,anchor="start")=>`<text class="${cls}" x="${c.x+x}" y="${c.y+y}" text-anchor="${anchor}">${value}</text>`;
     const state=w.kind==="unknown"?text("plot-wind-state",0,29,w.state,"middle"):"";
     const html=`<svg class="metar-plot combined-station-plot" width="${c.width*scale}" height="${c.height*scale}" viewBox="0 0 ${c.width} ${c.height}" aria-hidden="true">${combinedBarb(w,dot)}${text("plot-temp",c.tempX,c.tempY,numeric(celsius?station.tempC:station.tempF),"end")}${text("plot-dew",c.dewX,c.dewY,numeric(celsius?station.dewpointC:station.dewpointF),"end")}${dot||mesonet&&!skyCode(station)?`<circle class="mesonet-dot" cx="${c.x}" cy="${c.y}" r="2" fill="#111"/>`:skySymbol(station,c.x,c.y)}${ceiling?text("plot-ceiling",c.ceilingX,c.ceilingY,ceiling):""}${state}</svg>`;
@@ -144,8 +144,8 @@ window.WeatherStationModel = (() => {
     return {left:left*scale,right:right*scale,top:top*scale,bottom:bottom*scale};
   }
   function combinedCollisionBoxes(station,options={}){
-    const {dot=false,mphBarbs=false,celsius=false,compact=false,staffScale=1}=options,c=combined,w=combinedWind(station.wind,mphBarbs,compact,staffScale);
-    const boxes=[],add=(left,right,top,bottom,kind="text")=>boxes.push({left:left*scale,right:right*scale,top:top*scale,bottom:bottom*scale,kind});
+    const {dot=false,mphBarbs=false,celsius=false,compact=false}=options,c=combined,w=combinedWind(station.wind,mphBarbs,compact);
+    const boxes=[],add=(left,right,top,bottom,kind="text",tip=false)=>boxes.push({left:left*scale,right:right*scale,top:top*scale,bottom:bottom*scale,kind,tip});
     function text(x,y,label,anchor="end",small=false,kind="text"){
       const width=textWidth(label,small),left=anchor==="end"?x-width:anchor==="middle"?x-width/2:x;
       add(left-2,left+width+2,y-(small?10:13),y+3,kind);
@@ -161,19 +161,24 @@ window.WeatherStationModel = (() => {
       const angle=w.rotation*Math.PI/180;
       const rotate=([x,y])=>[barbScale*(x*Math.cos(angle)-y*Math.sin(angle)),barbScale*(x*Math.sin(angle)+y*Math.cos(angle))];
       const lines=dot?[[[0,0],w.lines[0][1]],...w.lines.slice(1)]:w.lines;
+      // Mark the outer third so the map can allow contact at the tip.
+      const tipStart=w.lines[0][1][1]*2/3;
       // Small rectangles follow each painted segment, including its white halo,
       // rather than reserving the empty corners of a whole rotated barb.
       for(const line of lines){
+        const [[,startY],[,endY]]=line;
+        const deltaY=endY-startY;
         const [a,b]=line.map(rotate),steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/4));
         for(let i=0;i<steps;i++){
           const x=a[0]+(b[0]-a[0])*i/steps,y=a[1]+(b[1]-a[1])*i/steps;
           const xx=a[0]+(b[0]-a[0])*(i+1)/steps,yy=a[1]+(b[1]-a[1])*(i+1)/steps;
-          add(Math.min(x,xx)-2,Math.max(x,xx)+2,Math.min(y,yy)-2,Math.max(y,yy)+2,"barb");
+          const tip=startY+Math.max(deltaY*i,deltaY*(i+1))/steps<=tipStart;
+          add(Math.min(x,xx)-2,Math.max(x,xx)+2,Math.min(y,yy)-2,Math.max(y,yy)+2,"barb",tip);
         }
       }
       for(const points of w.pennants){
         const rotated=points.map(rotate);
-        add(Math.min(...rotated.map(p=>p[0]))-2,Math.max(...rotated.map(p=>p[0]))+2,Math.min(...rotated.map(p=>p[1]))-2,Math.max(...rotated.map(p=>p[1]))+2,"barb");
+        add(Math.min(...rotated.map(p=>p[0]))-2,Math.max(...rotated.map(p=>p[0]))+2,Math.min(...rotated.map(p=>p[1]))-2,Math.max(...rotated.map(p=>p[1]))+2,"barb",points.every(([,y])=>y<=tipStart));
       }
     }
     return boxes;
