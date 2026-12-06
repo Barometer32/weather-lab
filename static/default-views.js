@@ -37,6 +37,19 @@ window.WeatherDefaultViews = (()=>{
     const view={center,zoom};if(!valid(view))return false;
     try{window.localStorage.setItem(radarKey,JSON.stringify(view));return true;}catch(_){return false;}
   }
+  const satelliteKey="weather-satellite-default-v1";
+  function validSatellite(view){
+    return view&&Array.isArray(view.center)&&view.center.length===2&&view.center.every(Number.isFinite)
+      &&Number.isFinite(view.zoom)&&view.zoom>=-3&&view.zoom<=2;
+  }
+  function satellite(){
+    try{const saved=JSON.parse(window.localStorage.getItem(satelliteKey));if(validSatellite(saved))return saved;}catch(_){}
+    return null;
+  }
+  function saveSatellite(center,zoom){
+    const view={center,zoom};if(!validSatellite(view))return false;
+    try{window.localStorage.setItem(satelliteKey,JSON.stringify(view));return true;}catch(_){return false;}
+  }
   // This regional selection needs a separate default from the old metro zoom.
   const metarKeys={plots:"weather-metar-default-v2-plots",clouds:"weather-metar-default-v1-clouds"};
   function savedMetar(mode){
@@ -48,5 +61,5 @@ window.WeatherDefaultViews = (()=>{
     const view={center,zoom};if(!Object.hasOwn(metarKeys,mode)||!valid(view))return false;
     try{window.localStorage.setItem(metarKeys[mode],JSON.stringify(view));return true;}catch(_){return false;}
   }
-  return {metar,radar,saveRadar,savedMetar,saveMetar};
+  return {metar,radar,saveRadar,satellite,saveSatellite,savedMetar,saveMetar};
 })();

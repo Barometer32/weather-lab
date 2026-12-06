@@ -81,6 +81,23 @@ class NativeRadarTests(unittest.TestCase):
         np.testing.assert_array_equal(actual,values)
         self.assertEqual(meta["gates"],128)
 
+    def test_volume_products_select_next_angle_and_maximum_of_all_complete_sweeps(self):
+        rows = sweep(minute=50) + sweep(angle=0.9, minute=51) + sweep(angle=4, minute=52)
+        for row in rows[-720:]:
+            row.moments[b"REF"][1][2] = 75
+        rows[-1].header.rad_status |= 8  # Last radial terminates the volume.
+        result = radar.archive_products(rows, "KMPX", "2026-10-09T17:50:00Z")
+        self.assertEqual(result["base"][0][1], radar.consume(rows, "KMPX")[0][0][1])
+        self.assertEqual(result["next"][0][0]["nominalElevation"], 0.9)
+        meta, merged = radar.unpack(result["composite"][0][1])
+        self.assertEqual(meta["elevations"], [0.5, 0.9, 4])
+        self.assertEqual(meta["sweepCount"], 3)
+        self.assertTrue(meta["groundRange"])
+        self.assertEqual(merged[0, 10], 216)  # 75 dBZ from the highest tilt.
+        self.assertEqual(merged[0, 20], 0)  # Beyond the coverage of every sweep.
+        self.assertNotIn("composite", radar.archive_products(rows[:-1], "KMPX", meta["time"]))
+        self.assertNotIn("composite", radar.archive_products(rows[:800] + rows[801:], "KMPX", meta["time"]))
+
     def test_window_uses_actual_timestamps_including_subsecond_future_and_midnight(self):
         now=datetime(2026,10,10,0,tzinfo=timezone.utc)
         stamps=[now-timedelta(hours=2),now-timedelta(hours=2,microseconds=1),now,now+timedelta(microseconds=1)]
@@ -139,8 +156,12 @@ class NativeRadarTests(unittest.TestCase):
         def fetch(url,header=False):
             if header:return b"AR2V0006.001"+b"\0"*8+b"KMPX"
             return url.encode()
-        def decode(data,header=True):
+        def decode(data,header=True,*,all_tilts=False):
             url=data.decode()
+            if all_tilts:
+                higher = sweep(angle=0.9, minute=59)
+                higher[-1].header.rad_status |= 8
+                return rows + higher
             if url.endswith('-S'):return []
             if '-002-I' in url:return rows[:400]
             if '-003-I' in url:return rows[400:]
@@ -150,7 +171,12 @@ class NativeRadarTests(unittest.TestCase):
             self.assertEqual(result["frames"],1)
             self.assertEqual(store.read_json("live/radar-state-KMPX.json")["streams"]["1"]["sequence"],3)
             native_keys=[k for k in store.writes if k.endswith('.bin')]
-            self.assertEqual(len(native_keys),1)
+            self.assertEqual(len(native_keys),3)
+            self.assertEqual(download.call_args_list.count(unittest.mock.call(radar.ARCHIVE + archive["key"])), 1)
+            for product in ("next", "composite"):
+                manifest = store.read_json(f"live/radar-KMPX-{product}.json")
+                self.assertEqual(len(manifest["frames"]), 1)
+                self.assertIn(f"/{product}/", manifest["frames"][0]["url"])
             store.writes.clear();download.reset_mock()
             radar.collect_site(store,NOW,"KMPX",[])
             self.assertEqual(download.call_count,1) # Only the cheap anchor header, no old chunks or volumes.
@@ -167,6 +193,8 @@ class NativeRadarTests(unittest.TestCase):
             self.assertEqual(response.status_code,200)
             self.assertEqual(response.json['site'],'KMPX')
             self.assertEqual(client.get('/api/radar?site=KEVX').status_code,400)
+            self.assertEqual(client.get('/api/radar?product=unknown').status_code,400)
+            self.assertEqual(client.get('/api/radar?product=next').status_code,503)
             self.assertEqual(client.get('/api/prepared/'+key.replace('/KMPX/','/KEVX/')).status_code,404)
             response=client.get('/api/prepared/'+key)
             self.assertEqual(response.headers['Content-Encoding'],'gzip')

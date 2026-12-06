@@ -124,9 +124,12 @@ window.NativeRadar = (() => {
       for(let i=0;i<distances.length;i++) {
         if(!Number.isFinite(distances[i]))continue;
         // Standard 4/3-earth beam geometry converts ground arc to slant range.
-        const tangent=Math.tan(distances[i]/effective);
-        const slant=effective*tangent/(cosTilt-sinTilt*tangent);
-        const gate=Math.round((slant-meta.firstGateMeters)/meta.gateWidthMeters);
+        let range=distances[i];
+        if(!meta.groundRange){
+          const tangent=Math.tan(range/effective);
+          range=effective*tangent/(cosTilt-sinTilt*tangent);
+        }
+        const gate=Math.round((range-meta.firstGateMeters)/meta.gateWidthMeters);
         if(gate<0 || gate>=meta.gates)continue;
         const code=codes[rays[bearings[i]]*meta.gates+gate],color=code*4,pixel=i*4;
         pixels[pixel]=this._colors[color];pixels[pixel+1]=this._colors[color+1];

@@ -20,7 +20,7 @@ from werkzeug.security import safe_join
 import numpy as np
 from PIL import Image
 from realtime import get_store
-from native_radar import VERSION as NATIVE_VERSION, SITES as RADAR_SITES
+from native_radar import VERSION as NATIVE_VERSION, SITES as RADAR_SITES, VOLUME_PRODUCTS
 
 app = Flask(__name__, static_folder="static", template_folder="static")
 @app.after_request
@@ -552,9 +552,19 @@ def radar_api():
         site = request.args.get("site", "KMPX")
         if site not in RADAR_SITES:
             return jsonify(error="Unknown radar site."), 400
-        data = prepared_snapshot("radar-" + site, 180)
+        product = request.args.get("product", "base")
+        if product not in ("base", *VOLUME_PRODUCTS):
+            return jsonify(error="Unknown radar product."), 400
+        try:
+            data = prepared_snapshot(f"radar-{site}" + ("" if product == "base" else f"-{product}"),
+                                     180 if product == "base" else 900)
+        except ValueError:
+            if product == "base":
+                raise
+            data = None
         if not data or data.get("renderVersion") != NATIVE_VERSION:
-            return jsonify(error="Native radar is being prepared. Please refresh shortly."), 503
+            label = VOLUME_PRODUCTS.get(product, "Native radar")
+            return jsonify(error=f"{label} is being prepared. Please refresh shortly."), 503
         scans = [frame for frame in data["frames"]
                  if now - timedelta(hours=2) <= datetime.fromisoformat(frame["time"].replace("Z", "+00:00")) <= now]
         if not scans:
@@ -626,7 +636,7 @@ def prepared_image(key):
 def prepared_asset(key):
     # Public visitors may read only immutable image objects, never manifests or
     # arbitrary bucket files. Only the private collector can trigger processing.
-    allowed = (re.fullmatch(r"radar/" + re.escape(NATIVE_VERSION) + r"/KMPX/\d{17}\.bin", key)
+    allowed = (re.fullmatch(r"radar/" + re.escape(NATIVE_VERSION) + r"/KMPX/(?:(?:next|composite)/)?\d{17}\.bin", key)
                or re.fullmatch(r"radar/" + re.escape(RENDER_VERSION) + r"/\d{12}\.png", key)
                or re.fullmatch(r"satellite/(truecolor|dcphase|ntmicro)/\d{14}\.jpg", key)
                or re.fullmatch(r"satellite/maps/[a-f0-9]{24}\.png", key)

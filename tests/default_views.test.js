@@ -43,9 +43,15 @@ assert.equal(views.saveMetar('unknown',[45,-93],9),false);
 assert.equal(views.saveMetar('rtmetar',[45,-93],9),false);
 assert.equal(views.savedMetar('rtmetar'),null);
 assert.equal(views.saveMetar('mesonet',[44.9,-93.5],10),false);
+assert.equal(views.satellite(),null);
+assert.equal(views.saveSatellite([450,800],3),false);
+assert.ok(views.saveSatellite([401,762],-0.4));
 vm.runInNewContext(fs.readFileSync('static/default-views.js','utf8'),context);
 assert.equal(context.window.WeatherDefaultViews.savedMetar('plots').zoom,9.25);
 assert.equal(context.window.WeatherDefaultViews.savedMetar('clouds').zoom,10);
+assert.equal(context.window.WeatherDefaultViews.satellite().zoom,-0.4);
+assert.deepEqual(Array.from(context.window.WeatherDefaultViews.satellite().center),[401,762]);
+assert.equal(context.window.WeatherDefaultViews.radar().zoom,8);
 
 storage.set('weather-metar-default-v1-clouds','bad json');assert.equal(views.savedMetar('clouds'),null);
 context.window.localStorage={getItem(){throw Error('Blocked');},setItem(){throw Error('Blocked');}};

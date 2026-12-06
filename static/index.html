@@ -9,17 +9,17 @@
   <link rel="stylesheet" href="/static/style.css?v=individual-plots-v1">
   <link rel="preload" href="/api/station-plots?view=loop" as="fetch" crossorigin="anonymous">
   <script defer src="/static/sun-angle.js?v=individual-plots-v1"></script>
-  <script defer src="/static/prepared-data.js?v=individual-plots-v1"></script>
+  <script defer src="/static/prepared-data.js?v=radar-products-v1"></script>
   <script defer src="/static/vendor/leaflet.js?v=1.9.4"></script>
-  <script defer src="/static/native-radar.js?v=radar-timeline-v2"></script>
+  <script defer src="/static/native-radar.js?v=radar-products-v1"></script>
   <script defer src="/static/map-fullscreen.js?v=nws-v1"></script>
-  <script defer src="/static/default-views.js?v=minnesota-plots-v58"></script>
+  <script defer src="/static/default-views.js?v=satellite-default-v1"></script>
   <script defer src="/static/metar-model.js?v=airport-barb-tips-v1"></script>
   <script defer src="/static/metar-views.js?v=airport-plots-v4"></script>
   <script defer src="/static/air-quality-views.js?v=airq-source-hours-v3"></script>
   <script defer src="/static/radar-roads.js?v=primary-roads-option-v1"></script>
   <script defer src="/static/viewport-fit.js?v=viewport-v1"></script>
-  <script defer src="/static/app.js?v=individual-plots-v1"></script>
+  <script defer src="/static/app.js?v=radar-products-v1"></script>
 </head>
 <body>
 <header><div class="header-inner"><a class="brand" href="/">Weather Lab</a></div>
@@ -65,6 +65,7 @@
 
 <section id="radar" role="tabpanel" aria-labelledby="tab-radar" hidden>
   <div class="section-heading"><div><p class="eyebrow" id="radar-eyebrow">KMPX · 0.5° BASE REFLECTIVITY</p><h1 id="radar-title">Local radar</h1></div><button class="secondary" id="refresh-radar">Refresh scans</button></div>
+  <div class="satellite-product-row"><label for="radar-product">View</label><select id="radar-product"><option value="base" selected>Lowest tilt</option><option value="next">Next tilt</option><option value="composite">Composite</option></select></div>
   <div id="radar-surface" class="map-viewer">
     <div id="radar-map-area" class="map-area"><div id="map" aria-label="Interactive MPX radar with state and county boundaries and faint major roads"></div></div>
     <div class="radar-controls viewer-controls">
@@ -104,7 +105,7 @@
     <div class="radar-controls viewer-controls">
       <div class="viewer-frame-time" id="satellite-time">Loading satellite…</div>
       <div class="timeline-control"><label class="sr-only" for="satellite-timeline">Manual satellite timeline: drag to select an image</label><input id="satellite-timeline" class="scan-timeline" type="range" min="0" max="0" step="1" value="0" aria-label="Satellite timeline: latest 24 images" disabled></div>
-      <div class="viewer-actions"><button id="satellite-reset" class="secondary">Reset view</button><button id="satellite-fullscreen" class="secondary" aria-label="Open full-screen satellite">Full screen</button></div>
+      <div class="viewer-actions"><button id="satellite-save-view" class="secondary" title="Save the current satellite center and zoom as the opening view on this device." aria-live="polite">Set default</button><button id="satellite-reset" class="secondary">Reset view</button><button id="satellite-fullscreen" class="secondary" aria-label="Open full-screen satellite">Full screen</button></div>
     </div>
   </div>
   <div class="page-notes" hidden>

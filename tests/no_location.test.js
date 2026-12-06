@@ -7,6 +7,6 @@ assert.deepEqual(removed,['weather-test-location','weather-radar-location-enable
 vm.runInNewContext(source.split('const $')[0],{navigator,localStorage:{removeItem(){throw new Error('Storage blocked');}}});
 assert.doesNotMatch(source,/WeatherRadarLocation|navigator\.geolocation|watchPosition|getCurrentPosition/);
 const html=fs.readFileSync('static/index.html','utf8');assert.doesNotMatch(html,/radar-location|My location|Location on/);
-assert.ok(html.includes('native-radar.js?v=radar-timeline-v2'));
+assert.ok(html.includes('native-radar.js?v=radar-products-v1'));
 assert.match(html,/metar-views\.js\?v=[a-z0-9-]+/);
 console.log('No-location checks passed: retired preferences cleared, blocked-storage fallback, no device-location access, no location controls, weather viewers preserved.');

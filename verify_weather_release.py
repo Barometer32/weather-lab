@@ -55,14 +55,18 @@ def check_layout(base):
     assert '/static/metar-views.js?v=airport-plots-v4' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=individual-plots-v1' in html
+    assert '/static/prepared-data.js?v=radar-products-v1' in html
     assert '/static/sun-angle.js?v=individual-plots-v1' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html and 'id="metar-plots-sun-angle"' in html
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "dcphase", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=individual-plots-v1' in html
+    assert '/static/app.js?v=radar-products-v1' in html
+    assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
+    radar_menu = html.split('id="radar-product"', 1)[1].split("</select>", 1)[0]
+    assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "next", "composite"]
+    assert '<option value="base" selected>' in radar_menu
     assert '/static/style.css?v=individual-plots-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
@@ -109,18 +113,26 @@ def check_removed(base):
     print("Verified retired pages and endpoints, including NBM, are removed.")
 
 
-def check_products(base):
+def check_products(base, radar_only=False):
     """Verify every retained tab reads fresh prepared data and saved imagery."""
     products = [("RADAR", "/api/radar?site=KMPX", "frames"),
+                ("RADAR Next tilt", "/api/radar?site=KMPX&product=next", "frames"),
+                ("RADAR Composite", "/api/radar?site=KMPX&product=composite", "frames"),
                 ("SATELLITE True Color", "/api/satellite/truecolor", "frames"),
                 ("SATELLITE dcphase", "/api/satellite/dcphase", "frames"),
                 ("SATELLITE ntmicro", "/api/satellite/ntmicro", "frames"),
                 ("FORECAST", "/api/forecast", "periods"),
                 ("AIR Q", "/api/air-quality", "frames")]
     for name, path, items in products:
+        if radar_only and not path.startswith("/api/radar?"):
+            continue
         data = json.loads(read(base, path))
         assert data.get("checkedAt") and data.get("stale") is False, f"{name}: background data is stale"
         assert data.get(items), f"{name}: no prepared {items}"
+        if path.endswith("product=next"):
+            assert all(frame["elevationDegrees"] > 0 for frame in data["frames"])
+        if path.endswith("product=composite"):
+            assert all(frame["sweepCount"] >= 2 and len(frame["elevations"]) >= 2 for frame in data["frames"])
         if path == "/api/satellite/truecolor":
             assert data.get("product") == data.get("defaultProduct") == "truecolor" and len(data["frames"]) == 24, "Default True Color loop is still preparing"
         if path == "/api/forecast":
@@ -143,9 +155,12 @@ if __name__ == "__main__":
     parser.add_argument("url")
     parser.add_argument("--layout-only", action="store_true")
     parser.add_argument("--all-products", action="store_true")
+    parser.add_argument("--radar-only", action="store_true")
     args = parser.parse_args()
     check_layout(args.url)
-    if not args.layout_only:
+    if args.radar_only:
+        check_products(args.url, radar_only=True)
+    elif not args.layout_only:
         check_hourly(args.url)
         check_removed(args.url)
         if args.all_products:

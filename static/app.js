@@ -17,6 +17,8 @@ async function api(url) { return window.WeatherPrepared.read(url); }
 function cell(row, text) { const td = document.createElement("td"); td.textContent = text; row.append(td); }
 let map, nativeLayer, frames = [], overlays = [], index = 0, radarBusy = false, radarRequest = 0;
 const radarSite = "KMPX";
+let radarProduct = "base";
+$("radar-product").value = radarProduct;
 let radarPalette = [],radarSaved=false,radarQueued=false,satelliteSaved=false,satelliteQueued=false;
 const radarViews = {KMPX:{center:[44.925,-93.462],zoom:8}};
 const radarLayers = new Map();
@@ -24,6 +26,15 @@ function showFrame(n) {
   if (!overlays.length) return;
   index = (n + overlays.length) % overlays.length;
   nativeLayer.setFrame(overlays[index],radarPalette);
+  const {elevationDegrees,sweepCount}=frames[index];
+  if(radarProduct==="composite") {
+    $("radar-eyebrow").textContent=`${radarSite} · COMPOSITE REFLECTIVITY · ${sweepCount} SWEEPS`;
+  } else {
+    const label=radarProduct==="base" ? "BASE REFLECTIVITY" : "NEXT TILT";
+    $("radar-eyebrow").textContent=`${radarSite} · ${elevationDegrees}° ${label}`;
+    const option=$("radar-product").selectedOptions[0];
+    option.textContent=`${radarProduct==="base"?"Lowest tilt":"Next tilt"} (${elevationDegrees}°)`;
+  }
   $("timeline").value = String(index);
   $("timeline").style.setProperty("--progress", `${frames.length > 1 ? index / (frames.length - 1) * 100 : 0}%`);
   $("timeline").setAttribute("aria-valuetext", `${central.format(new Date(frames[index].time))}, scan ${index + 1} of ${frames.length}`);
@@ -65,19 +76,29 @@ function renderRadarLegend(palette) {
   const label = document.createElement("p"); label.className = "small-note"; label.textContent = "Reflectivity · dBZ";
   $("legend").append(bar,ticks,label);
 }
-async function loadRadar() {
-  if (radarBusy) return;
+async function loadRadar(force = false) {
+  const product = $("radar-product").value;
+  const changed = product !== radarProduct;
+  if (radarBusy && !changed) return;
   const request = ++radarRequest;
+  if (changed) {
+    radarProduct = product;
+    frames = []; overlays = []; index = 0; radarQueued = false; radarLayers.clear();
+    nativeLayer?.clear();
+    $("radar-eyebrow").textContent = `${radarSite} · ${$("radar-product").selectedOptions[0].textContent.toUpperCase()}`;
+    $("radar-time").textContent = "Loading selected product…";
+    $("timeline").disabled = true;
+  }
   const selectedTime = frames[index]?.time, followLatest = !frames.length || index === frames.length-1;
   const showInitial = !overlays.length;
   radarBusy = true; $("refresh-radar").disabled = true;
   try {
     initMap();
     $("radar-status").textContent = `Checking latest ${radarSite} scans…`;
-    const data = await api(`/api/radar?site=${radarSite}`);
+    const endpoint = `/api/radar?site=${radarSite}` + (product === "base" ? "" : `&product=${product}`);
+    const data = await window.WeatherPrepared.read(endpoint,{force});
     if (request !== radarRequest) return;
     renderRadarLegend(data.palette); radarPalette=data.palette;radarSaved=!!data._savedCopy;
-    $("radar-eyebrow").textContent=`${data.site} · ${data.elevationDegrees}° BASE REFLECTIVITY`;
     const loaded = []; let completed = 0, failures = 0;
     // Show the newest image first. Fetch only frames not already decoded.
     const queue = [...data.frames].reverse();
@@ -185,14 +206,22 @@ function fitSatelliteView() {
     satelliteMap.setView([450,800], Math.log2(Math.max(size.x/1600,size.y/900)), {animate:false});
   } else satelliteMap.fitBounds(satelliteBounds, {animate:false});
 }
+function resetSatelliteView() {
+  if (!satelliteMap) return;
+  const view=window.WeatherDefaultViews?.satellite?.();
+  if (view) satelliteMap.setView(view.center,view.zoom,{animate:false});
+  else fitSatelliteView();
+}
 function initSatelliteMap() {
   if (satelliteMap) return;
   satelliteMap = L.map("satellite-map", {attributionControl:false,crs:L.CRS.Simple,minZoom:-3,maxZoom:2,zoomSnap:0,zoomDelta:.1});
   satelliteMap.createPane("satellite-images"); satelliteMap.getPane("satellite-images").style.zIndex = 350;
   satelliteMap.createPane("satellite-boundaries"); satelliteMap.getPane("satellite-boundaries").style.zIndex = 410;
   satelliteMap.getPane("satellite-boundaries").style.pointerEvents = "none";
-  fitSatelliteView();
-  satelliteMap.on("resize", fitSatelliteView);
+  resetSatelliteView();
+  satelliteMap.on("resize", () => {
+    if (!window.WeatherDefaultViews?.satellite?.()) fitSatelliteView();
+  });
 }
 function showSatelliteFrame(n) {
   if (!satelliteOverlays.length) return;
@@ -300,7 +329,7 @@ for(const id of tabs) {
   });
 }
 $("refresh-forecast").addEventListener("click",()=>loadForecast(true));
-$("refresh-radar").addEventListener("click",loadRadar);
+$("refresh-radar").addEventListener("click",()=>loadRadar(true));
 $("radar-save-view").addEventListener("click",()=>{
   if(!map)return;
   const center=map.getCenter(),button=$("radar-save-view");
@@ -334,8 +363,17 @@ setInterval(()=>{if(!document.hidden&&!$("forecast").hidden)renderForecast();},3
 
 $("refresh-satellite").addEventListener("click",()=>loadSatellite(true));
 $("satellite-product").addEventListener("change",()=>loadSatellite(true));
+$("radar-product").addEventListener("change",()=>loadRadar());
 $("satellite-timeline").addEventListener("input",event=>showSatelliteFrame(Number(event.target.value)));
-$("satellite-reset").addEventListener("click",fitSatelliteView);
+$("satellite-save-view").addEventListener("click",()=>{
+  if(!satelliteMap)return;
+  const center=satelliteMap.getCenter(),button=$("satellite-save-view");
+  const saved=window.WeatherDefaultViews?.saveSatellite([center.lat,center.lng],satelliteMap.getZoom());
+  button.textContent=saved?"Default saved":"Could not save";
+  button.title=saved?"This satellite view will open by default on this device.":"Browser storage is unavailable. The default view could not be saved.";
+  setTimeout(()=>{button.textContent="Set default";},2500);
+});
+$("satellite-reset").addEventListener("click",resetSatelliteView);
 document.addEventListener("visibilitychange",()=>{
   if (!document.hidden) {
     if (!$("metar").hidden || !$("clouds").hidden) window.WeatherMetars?.refresh();
@@ -347,9 +385,12 @@ document.addEventListener("visibilitychange",()=>{
 });
 
 
-window.WeatherPrepared.subscribe("/api/radar?site=KMPX",()=>{
-  if(!$("radar").hidden){if(radarBusy)radarQueued=true;else loadRadar();}
-});
+for(const product of ["base","next","composite"]){
+  const endpoint="/api/radar?site=KMPX"+(product==="base"?"":`&product=${product}`);
+  window.WeatherPrepared.subscribe(endpoint,()=>{
+    if(radarProduct===product&&!$("radar").hidden){if(radarBusy)radarQueued=true;else loadRadar();}
+  });
+}
 for(const product of ["truecolor","dcphase","ntmicro"])window.WeatherPrepared.subscribe(`/api/satellite/${product}`,()=>{
   if(!$("satellite").hidden&&$("satellite-product").value===product){if(satelliteBusy)satelliteQueued=true;else loadSatellite();}
 });
