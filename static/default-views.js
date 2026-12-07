@@ -51,7 +51,7 @@ window.WeatherDefaultViews = (()=>{
     try{window.localStorage.setItem(satelliteKey,JSON.stringify(view));return true;}catch(_){return false;}
   }
   // This regional selection needs a separate default from the old metro zoom.
-  const metarKeys={plots:"weather-metar-default-v2-plots",clouds:"weather-metar-default-v1-clouds"};
+  const metarKeys={plots:"weather-metar-default-v2-plots",clouds:"weather-metar-default-v1-clouds",exp:"weather-exp-default-v1"};
   function savedMetar(mode){
     if(!Object.hasOwn(metarKeys,mode))return null;
     try{const view=JSON.parse(window.localStorage.getItem(metarKeys[mode]));if(valid(view))return view;}catch(_){}

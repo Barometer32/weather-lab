@@ -18,7 +18,7 @@ import numpy as np
 
 UTC = timezone.utc
 VERSION = "level2-polar-v2"
-VOLUME_PRODUCTS = {"next": "Next tilt reflectivity", "composite": "Composite reflectivity"}
+VOLUME_PRODUCTS = {"composite": "Composite reflectivity"}
 VOLUME_VERSION = 1
 SITES = {"KMPX": {"name": "Twin Cities", "center": [44.925, -93.462], "zoom": 8}}
 ARCHIVE = "https://unidata-nexrad-level2.s3.amazonaws.com/"
@@ -263,17 +263,9 @@ def archive_products(radials, site, volume_time):
             base.append((meta, packet(meta, values)))
     if not base:
         raise ValueError("No complete base reflectivity sweep in archive volume")
-    lowest = min(meta["nominalElevation"] for meta, _ in base)
-    higher = [(meta, values) for meta, values in sweeps if meta["nominalElevation"] > lowest + 0.05]
     products = {"base": base}
-    if higher:
-        # Split cuts may repeat an angle; use the one with the most range.
-        meta, values = min(higher, key=lambda sweep: (
-            sweep[0]["nominalElevation"],
-            -(sweep[0]["firstGateMeters"] + sweep[0]["gateWidthMeters"] * sweep[0]["gates"]),
-        ))
-        products["next"] = [(meta, packet(meta, values))]
-    if (higher and radials[-1].header.rad_status & END_VOLUME
+    if (len({meta["nominalElevation"] for meta, _ in sweeps}) >= 2
+            and radials[-1].header.rad_status & END_VOLUME
             and len(sweeps) == sum(bool(radial.header.rad_status & START_ELEVATION) for radial in radials)):
         products["composite"] = [composite(sweeps, volume_time)]
     return products

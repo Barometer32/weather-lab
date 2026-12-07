@@ -7,7 +7,7 @@ window.WeatherPrepared = (() => {
   const metarLoop="/api/station-plots?view=loop";
   const radarManifest="/api/radar?site=KMPX",satelliteManifest="/api/satellite/truecolor";
   const paths=[metarLoop,radarManifest,"/api/forecast",satelliteManifest,"/api/satellite/dcphase","/api/satellite/ntmicro","/api/air-quality"];
-  const radarProducts=[radarManifest+"&product=next",radarManifest+"&product=composite"];
+  const radarComposite=radarManifest+"&product=composite";
   const maxSavedAge=url=>url.includes("station-plots")?3600000:url.includes("forecast")?21600000:url.includes("air-quality")?10800000:900000;
   const freshFor=url=>url.includes("radar")?15000:30000;
   async function disk(){try{return await window.caches?.open(cacheName);}catch(_){return null;}}
@@ -54,7 +54,7 @@ window.WeatherPrepared = (() => {
     })();pending.set(url,work);return work;
   }
   async function read(url,{force=false}={}){
-    if(!paths.includes(url)&&!radarProducts.includes(url))throw Error("Unknown prepared weather endpoint");
+    if(!paths.includes(url)&&url!==radarComposite)throw Error("Unknown prepared weather endpoint");
     const old=memory.get(url);
     if(!force&&old&&Date.now()-old.stamp<freshFor(url))return old.data;
     const work=refresh(url);work.catch(()=>{});

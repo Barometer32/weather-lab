@@ -9,7 +9,7 @@ def test_metar_plots_default_passes_release_layout_check():
     html = app.app.test_client().get('/').text
     with patch.object(verify, 'read', return_value=html):
         verify.check_layout('local')
-    assert 'id="tab-metar" aria-selected="true"' in html
+    assert 'id="tab-exp" aria-selected="true"' in html
     assert 'id="tab-clouds"' in html and 'id="tab-observations"' not in html
     assert 'id="tab-nws"' not in html and 'id="tab-expmetar"' not in html
     assert 'id="tab-hourly"' not in html and 'id="tab-hrmetar"' not in html

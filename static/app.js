@@ -30,10 +30,9 @@ function showFrame(n) {
   if(radarProduct==="composite") {
     $("radar-eyebrow").textContent=`${radarSite} · COMPOSITE REFLECTIVITY · ${sweepCount} SWEEPS`;
   } else {
-    const label=radarProduct==="base" ? "BASE REFLECTIVITY" : "NEXT TILT";
-    $("radar-eyebrow").textContent=`${radarSite} · ${elevationDegrees}° ${label}`;
+    $("radar-eyebrow").textContent=`${radarSite} · ${elevationDegrees}° BASE REFLECTIVITY`;
     const option=$("radar-product").selectedOptions[0];
-    option.textContent=`${radarProduct==="base"?"Lowest tilt":"Next tilt"} (${elevationDegrees}°)`;
+    option.textContent=`Lowest tilt (${elevationDegrees}°)`;
   }
   $("timeline").value = String(index);
   $("timeline").style.setProperty("--progress", `${frames.length > 1 ? index / (frames.length - 1) * 100 : 0}%`);
@@ -309,7 +308,7 @@ async function loadSatellite(force = false) {
   }
 }
 
-const tabs = ["metar","clouds","radar","satellite","forecast","air-quality"];
+const tabs = ["exp","metar","clouds","radar","satellite","forecast","air-quality"];
 function selectTab(id) {
   window.WeatherFullscreen.select?.(id);
   for(const name of tabs) {$(name).hidden=name!==id; $("tab-"+name).setAttribute("aria-selected",String(name===id)); $("tab-"+name).tabIndex=name===id?0:-1;}
@@ -376,7 +375,7 @@ $("satellite-save-view").addEventListener("click",()=>{
 $("satellite-reset").addEventListener("click",resetSatelliteView);
 document.addEventListener("visibilitychange",()=>{
   if (!document.hidden) {
-    if (!$("metar").hidden || !$("clouds").hidden) window.WeatherMetars?.refresh();
+    if (!$("exp").hidden || !$("metar").hidden || !$("clouds").hidden) window.WeatherMetars?.refresh();
     if (!$("air-quality").hidden) window.WeatherAirQuality?.select("air-quality");
     if (!$("radar").hidden) loadRadar();
     if (!$("satellite").hidden) loadSatellite();
@@ -385,7 +384,7 @@ document.addEventListener("visibilitychange",()=>{
 });
 
 
-for(const product of ["base","next","composite"]){
+for(const product of ["base","composite"]){
   const endpoint="/api/radar?site=KMPX"+(product==="base"?"":`&product=${product}`);
   window.WeatherPrepared.subscribe(endpoint,()=>{
     if(radarProduct===product&&!$("radar").hidden){if(radarBusy)radarQueued=true;else loadRadar();}

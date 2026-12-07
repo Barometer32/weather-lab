@@ -81,14 +81,14 @@ class NativeRadarTests(unittest.TestCase):
         np.testing.assert_array_equal(actual,values)
         self.assertEqual(meta["gates"],128)
 
-    def test_volume_products_select_next_angle_and_maximum_of_all_complete_sweeps(self):
+    def test_volume_products_keep_base_and_maximum_of_all_complete_sweeps(self):
         rows = sweep(minute=50) + sweep(angle=0.9, minute=51) + sweep(angle=4, minute=52)
         for row in rows[-720:]:
             row.moments[b"REF"][1][2] = 75
         rows[-1].header.rad_status |= 8  # Last radial terminates the volume.
         result = radar.archive_products(rows, "KMPX", "2026-10-09T17:50:00Z")
         self.assertEqual(result["base"][0][1], radar.consume(rows, "KMPX")[0][0][1])
-        self.assertEqual(result["next"][0][0]["nominalElevation"], 0.9)
+        self.assertEqual(set(result), {"base", "composite"})
         meta, merged = radar.unpack(result["composite"][0][1])
         self.assertEqual(meta["elevations"], [0.5, 0.9, 4])
         self.assertEqual(meta["sweepCount"], 3)
@@ -171,12 +171,12 @@ class NativeRadarTests(unittest.TestCase):
             self.assertEqual(result["frames"],1)
             self.assertEqual(store.read_json("live/radar-state-KMPX.json")["streams"]["1"]["sequence"],3)
             native_keys=[k for k in store.writes if k.endswith('.bin')]
-            self.assertEqual(len(native_keys),3)
+            self.assertEqual(len(native_keys),2)
             self.assertEqual(download.call_args_list.count(unittest.mock.call(radar.ARCHIVE + archive["key"])), 1)
-            for product in ("next", "composite"):
-                manifest = store.read_json(f"live/radar-KMPX-{product}.json")
-                self.assertEqual(len(manifest["frames"]), 1)
-                self.assertIn(f"/{product}/", manifest["frames"][0]["url"])
+            manifest = store.read_json("live/radar-KMPX-composite.json")
+            self.assertEqual(len(manifest["frames"]), 1)
+            self.assertIn("/composite/", manifest["frames"][0]["url"])
+            self.assertIsNone(store.read_json("live/radar-KMPX-next.json"))
             store.writes.clear();download.reset_mock()
             radar.collect_site(store,NOW,"KMPX",[])
             self.assertEqual(download.call_count,1) # Only the cheap anchor header, no old chunks or volumes.
@@ -194,7 +194,8 @@ class NativeRadarTests(unittest.TestCase):
             self.assertEqual(response.json['site'],'KMPX')
             self.assertEqual(client.get('/api/radar?site=KEVX').status_code,400)
             self.assertEqual(client.get('/api/radar?product=unknown').status_code,400)
-            self.assertEqual(client.get('/api/radar?product=next').status_code,503)
+            self.assertEqual(client.get('/api/radar?product=next').status_code,400)
+            self.assertEqual(client.get('/api/radar?product=composite').status_code,503)
             self.assertEqual(client.get('/api/prepared/'+key.replace('/KMPX/','/KEVX/')).status_code,404)
             response=client.get('/api/prepared/'+key)
             self.assertEqual(response.headers['Content-Encoding'],'gzip')
