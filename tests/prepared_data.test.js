@@ -44,7 +44,7 @@ const flush=()=>new Promise(r=>setImmediate(r));
  assert.ok(!warm.requests.includes('/api/rtmetar')&&!warm.requests.includes('/api/mesonet'),'startup never requests retired station products');
  assert.ok(['/api/station-plots?view=loop','/api/forecast','/api/air-quality','/api/radar?site=KMPX','/api/satellite/truecolor','/api/satellite/dcphase','/api/satellite/ntmicro'].every(url=>warm.requests.includes(url)),'default and retained views prime their prepared manifests');
  assert.ok(!warm.requests.includes('/api/satellite/02')&&deleted.includes('/api/satellite/02'),'the retired Visible Red manifest is cleared and never requested');
- assert.ok(!warm.requests.includes('/api/current'),'the maps no longer request the metro average');
+ assert.equal(warm.requests[0],'/api/current','the default tab starts its prepared read first');
  assert.ok(!warm.requests.includes('/api/airport-observations')&&!warm.requests.includes('/api/rapmet'),'removed observations and RAPMET do not preload');
  assert.ok(!warm.requests.some(url=>url.startsWith('/api/prepared/')) && warm.imageReads.length===0,'no imagery or radar binaries transfer on startup');
  assert.ok(warm.requests.includes('/api/satellite/ntmicro') && warm.requests.includes('/api/satellite/dcphase'),'all small prepared manifests start in the background');

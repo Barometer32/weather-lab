@@ -223,13 +223,20 @@ body.map-expanded { overflow:hidden; overscroll-behavior:none; }
 /* Compact height numbers remain centered on the actual airport locations. */
 .cloud-ceiling-number { display:block; width:32px; text-align:center; font:600 12px/24px system-ui,sans-serif; color:#111; background:transparent; font-variant-numeric:tabular-nums; text-shadow:0 0 2px #fff,0 0 2px #fff; }
 
-.current-live-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px; padding:20px 0 24px; border-bottom:1px solid var(--border); }
+#current { width:min(100%, 940px); margin-inline:auto; overflow:auto; }
+#current .section-heading p { margin-top:4px; font-size:13px; }
+#current-status { margin:6px 0 0; color:var(--muted); font-size:14px; }
+.current-live-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:16px 0 20px; }
 .live-reading { text-align:center; min-width:0; }
 .live-reading h2 { font-size:14px; font-weight:400; color:var(--muted); }
 .live-reading p { font-size:28px; font-weight:600; margin:8px 0 0; font-variant-numeric:tabular-nums; line-height:1.25; }
-.live-reading #wind { font-size:23px; }
-.current-live-summary .small-note { display:block; margin-top:6px; }
-@media(max-width:700px) { .current-live-summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px 14px; } }
+.current-history h2 { margin:0 0 8px; font-size:17px; }
+.current-history :is(th,td) { padding:10px 14px; }
+@media(max-width:600px) {
+  .live-reading p { font-size:clamp(18px, 5vw, 24px); }
+  .live-reading h2 { font-size:13px; }
+  .current-history :is(th,td) { padding:9px 6px; font-size:12px; }
+}
 
 /* Readable city names and compact values for the local station average. */
 .local-station-table { max-height:32rem; overflow:auto; }

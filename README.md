@@ -7,7 +7,8 @@ GitHub branch: `rtmetar-default-20261111`.
 
 ## Current pages
 
-- **METAR PLOTS** opens first. A priority plot at the midpoint of KMSP, KFCM, and KMIC shows their equal-weight official hourly average when all three reports are available. Larger regional cities and airports around the metro get priority for their own routine reports. Other airports fill gaps with more spacing over the four-hour loop. KSGS, KSTP, KANE, KLVN, and K21D are excluded. The map shows Fahrenheit temperatures and dewpoints, mph wind barbs, and the live Hopkins sun angle.
+- **CURRENT** opens first. It shows the latest complete hourly temperature, dew point, and wind average of KMSP, KFCM, and KMIC, with a 12-hour history in Central time.
+- **METAR** includes a priority plot at the midpoint of KMSP, KFCM, and KMIC that shows their equal-weight official hourly average when all three reports are available. Larger regional cities and airports around the metro get priority for their own routine reports. Other airports fill gaps with more spacing over the four-hour loop. KSGS, KSTP, KANE, KLVN, and K21D are excluded. The map shows Fahrenheit temperatures and dewpoints, mph wind barbs, and the live Hopkins sun angle.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.
@@ -26,7 +27,7 @@ GitHub branch: `rtmetar-default-20261111`.
 | weather-live-forecast | /collect/forecast |
 | weather-live-air-quality | /collect/air-quality |
 
-Airport reports for METAR PLOTS and CLOUDS are checked every two minutes. Forecast checks every five minutes. Page views read saved objects without triggering collection.
+Airport reports for CURRENT, METAR, and CLOUDS are checked every two minutes. Forecast checks every five minutes. Page views read saved objects without triggering collection.
 
 ## Operate
 
@@ -53,4 +54,4 @@ python3 -m pytest -q
 for test in tests/*.test.js; do node "$test" || exit; done
 ```
 
-`verify_weather_release.py https://weather-lab.cloud.run --all-products` checks METAR PLOTS, CLOUDS, imagery and the other retained products. `metar_history.py` retains the bounded official archive reader used by map recovery. `data-lifecycle.json` and `extend_satellite_lifecycle.py` document and preserve the weather bucket's existing retention rules.
+`verify_weather_release.py https://weather-lab.cloud.run --all-products` checks CURRENT, METAR, CLOUDS, imagery and the other retained products. `metar_history.py` retains the bounded official archive reader used by map recovery. `data-lifecycle.json` and `extend_satellite_lifecycle.py` document and preserve the weather bucket's existing retention rules.

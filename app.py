@@ -412,6 +412,29 @@ def index():
     return render_template("index.html"), 200, {"Cache-Control": "no-store"}
 
 
+@app.get("/api/current")
+def current_api():
+    from metar_clouds import observation_reports
+    headers = {"Cache-Control": "no-store"}
+    try:
+        data = prepared_hourly_snapshot("metar-clouds")
+        if not data or data.get("version") not in (2, 3):
+            raise ValueError("Prepared hourly METAR history is unavailable")
+        reports = observation_reports(data)
+        hourly = observations(reports=reports, now=utcnow())["history"]
+        history = []
+        for hour in hourly:
+            complete = hour["qa"]["allStationsUsed"]
+            history.append({"hour": hour["hour"], "available": complete,
+                            **{key: hour[key] if complete else None for key in ("tempF", "dewpointF", "wind")}})
+        return jsonify(history=history, stale=data.get("stale", False)), 200, headers
+    except ValueError:
+        return jsonify(error="Hourly airport reports are being prepared."), 503, headers
+    except Exception:
+        app.logger.exception("Prepared Twin Cities observations unavailable")
+        return jsonify(error="Hourly airport reports are temporarily unavailable."), 502, headers
+
+
 @app.get("/api/forecast")
 def forecast_api():
     try:

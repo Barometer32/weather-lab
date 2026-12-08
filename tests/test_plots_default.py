@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import app
@@ -5,11 +6,12 @@ import collector
 import verify_weather_release as verify
 
 
-def test_metar_plots_default_passes_release_layout_check():
+def test_current_default_passes_release_layout_check():
     html = app.app.test_client().get('/').text
     with patch.object(verify, 'read', return_value=html):
         verify.check_layout('local')
-    assert 'id="tab-metar" aria-selected="true"' in html
+    assert 'id="tab-current" aria-selected="true"' in html
+    assert 'aria-controls="metar" tabindex="-1">METAR</button>' in html
     assert 'id="tab-exp"' not in html
     assert 'id="tab-clouds"' in html and 'id="tab-observations"' not in html
     assert 'id="tab-nws"' not in html and 'id="tab-expmetar"' not in html
@@ -18,11 +20,42 @@ def test_metar_plots_default_passes_release_layout_check():
     assert 'id="metar-notice"' not in html
 
 
+def test_current_uses_only_complete_three_station_routine_averages():
+    now = datetime(2026, 12, 8, 20, 4, tzinfo=timezone.utc)
+    hour = now.replace(minute=0)
+    history = []
+    for offset in range(12):
+        label = hour - timedelta(hours=offset)
+        stamp = app.iso(label - timedelta(minutes=7))
+        reports = [{"station": station, "reportType": "METAR", "time": stamp,
+                    "temp": temp, "dewp": temp - 5, "wspd": speed, "wdir": direction}
+                   for station, temp, speed, direction in (
+                       ("KMSP", 0, 8, 350), ("KFCM", 5, 8, 10), ("KMIC", 10, 8, 0),
+                       ("KSTP", 20, 0, None))]
+        if offset == 0:
+            reports[2]["reportType"] = "SPECI"
+        history.append({"hour": app.iso(label), "stations": reports})
+
+    prepared = {"version": 3, "history": history, "stale": False}
+    with patch("app.prepared_hourly_snapshot", return_value=prepared) as saved, \
+            patch("app.utcnow", return_value=now), patch("app.download") as download:
+        response = app.app.test_client().get("/api/current")
+    assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
+    saved.assert_called_once_with("metar-clouds")
+    download.assert_not_called()
+    rows = response.json["history"]
+    assert [row["hour"] for row in rows] == [frame["hour"] for frame in history]
+    assert rows[0] == {"hour": history[0]["hour"], "available": False,
+                       "tempF": None, "dewpointF": None, "wind": None}
+    assert rows[1]["available"] and rows[1]["tempF"] == 41 and rows[1]["dewpointF"] == 32
+    assert rows[1]["wind"]["speedMph"] == 9.2 and rows[1]["wind"]["direction"] % 360 == 0
+
+
 def test_retired_routes_do_not_read_storage_or_download_anything():
     with patch('app.get_store') as store, patch('app.download') as source:
         client = app.app.test_client()
         assert client.get('/static/exp-plots.js').status_code == 404
-        for path in ['/api/current', '/api/observations', '/static/observations.js', '/api/nws/places', '/api/nws/weather', '/static/nws-travel.js', '/api/expmetar', '/static/expmetar.js', '/api/hrmetar', '/api/hourly', '/static/hrmetar.js', '/static/lamp-hourly.js','/static/metar-plots.js','/static/avgmetar.js','/api/tempest','/static/tempest-views.js','/api/airport-observations','/static/airport-observations.js','/api/rapmet','/api/rapmetar','/static/rapmetar-views.js','/static/rapmet-views.js','/static/rapmet-stations.json','/api/conditions', '/static/conditions-views.js', '/static/conditions-model.js', '/api/rtmetar', '/api/mesonet', '/static/mesonet-views.js', '/api/observations/hourly', '/api/observations/current', '/api/observations/rtma', '/static/current-observations.js', '/static/rtma-observations.js', '/static/current-hourly.js']:
+        for path in ['/api/observations', '/static/observations.js', '/api/nws/places', '/api/nws/weather', '/static/nws-travel.js', '/api/expmetar', '/static/expmetar.js', '/api/hrmetar', '/api/hourly', '/static/hrmetar.js', '/static/lamp-hourly.js','/static/metar-plots.js','/static/avgmetar.js','/api/tempest','/static/tempest-views.js','/api/airport-observations','/static/airport-observations.js','/api/rapmet','/api/rapmetar','/static/rapmetar-views.js','/static/rapmet-views.js','/static/rapmet-stations.json','/api/conditions', '/static/conditions-views.js', '/static/conditions-model.js', '/api/rtmetar', '/api/mesonet', '/static/mesonet-views.js', '/api/observations/hourly', '/api/observations/current', '/api/observations/rtma', '/static/current-observations.js', '/static/rtma-observations.js']:
             assert client.get(path).status_code == 404
         store.assert_not_called()
         source.assert_not_called()
