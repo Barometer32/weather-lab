@@ -6,6 +6,10 @@ window.WeatherMetars = (() => {
   const endpoint="/api/station-plots?view=loop";
   const historyHours=4,metroAirports=["KMSP","KFCM","KMIC"];
   const metroPlotId=metroAirports.join("/");
+  const priorityCities=new Map([
+    ["KMKT","Mankato"],["KRWF","Redwood Falls"],["KRST","Rochester"],["KSTC","St. Cloud"],["KDLH","Duluth"],
+  ]);
+  const individualSpacing=44;
   const plotExclusions=new Set(["KSGS","KSTP","KANE"]);
   const regionalView=[[43.68,-95.4],[46.85,-92.18]];
   const windPlotOptions={dot:true,mphBarbs:true,compact:true};
@@ -51,10 +55,14 @@ window.WeatherMetars = (() => {
       .filter(station=>station.reportType==="METAR"&&!plotExclusions.has(station.station))
       .map(station=>[station.station,station])));
     const metro=byHour.map((stations,i)=>metroPlot(stations,frames[i].hour));
-    const regional=[...byHour.at(-1).keys()].filter(id=>!metroAirports.includes(id))
+    const cities=[...priorityCities].map(([id,name])=>byHour.map(hour=>{
+      const report=hour.get(id);
+      return report?{...report,name}:null;
+    }));
+    const regional=[...byHour.at(-1).keys()].filter(id=>!metroAirports.includes(id)&&!priorityCities.has(id))
       .map(id=>byHour.map(hour=>hour.get(id))).filter(reports=>reports.every(Boolean));
-    // Put the midpoint first so individual plots avoid overlapping it.
-    return metro.some(Boolean)?[metro,...regional]:regional;
+    // Give the midpoint and city plots first claim on visible space.
+    return [...[metro,...cities].filter(reports=>reports.some(Boolean)),...regional];
   }
   function boxesOverlap(a,b,padding){
     return a.right+padding>b.left&&b.right+padding>a.left
@@ -80,12 +88,20 @@ window.WeatherMetars = (() => {
   function spacePlots(sites,map){
     const size=map.getSize(),selected=[];
     for(const reports of sites){
+      const id=reports.find(Boolean).station;
+      const priority=id===metroPlotId||priorityCities.has(id);
       const points=reports.map(station=>station?map.latLngToContainerPoint([station.lat,station.lon]):null);
       if(points.some(p=>p&&(p.x<0||p.y<0||p.x>size.x||p.y>size.y)))continue;
       // Keep the same set of plots while stepping through any of the four hours.
       const plots=points.map((point,i)=>point?projectPlot(reports[i],point):null);
-      if(!selected.some(site=>plots.some((plot,i)=>plot&&site.plots[i]&&plotsCollide(plot,site.plots[i])))){
-        selected.push({plots,reports});
+      const overlaps=selected.some(site=>plots.some((plot,i)=>{
+        if(!plot||!site.plots[i])return false;
+        if(plotsCollide(plot,site.plots[i]))return true;
+        return !priority&&!site.priority
+          &&Math.hypot(points[i].x-site.points[i].x,points[i].y-site.points[i].y)<individualSpacing;
+      }));
+      if(!overlaps){
+        selected.push({plots,reports,points,priority});
       }
     }
     return selected.map(site=>site.reports);

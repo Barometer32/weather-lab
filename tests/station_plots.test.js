@@ -92,5 +92,47 @@ const history = Array.from({length: 4}, (_, i) => ({
     assert.equal(metro.marker(metroId).popup.children[4].textContent, `Wind: ${expectedWind[i]}`);
   }
 
-  console.log('METAR PLOTS passed: three-station hourly average, individual regional reports, and steady overlap filtering.');
+  const mankato = {...airport('KMKT', 44.2184, -93.9179, 50), wind: {speedMph: 10, direction: 350}};
+  const cityReports = [
+    airport('KAAA', mankato.lat, mankato.lon, 99),
+    mankato,
+    {...airport('KULM', 44.3227, -94.5024, 40), wind: {speedMph: 20, direction: 10}},
+    {...airport('KACQ', 44.0702, -93.5535, 80), wind: {speedMph: 30, direction: 0}},
+    airport('KRWF', 44.5483, -95.0804, 32),
+    airport('KRST', 43.9040, -92.4921, 33),
+    airport('KSTC', 45.5442, -94.0516, 37),
+    airport('KDLH', 46.8435, -92.1866, 40),
+    airport('KREG', 45.6, -92.600, 43), airport('KREH', 45.6, -92.064, 44),
+  ];
+  const cityHistory = history.map((frame, i) => ({
+    ...frame,
+    stations: cityReports.filter(row => i !== 2 || row.station !== 'KMKT')
+      .map(row => i === 1 && row.station === 'KACQ' ? {...row, reportType: 'SPECI'} : row),
+  }));
+  const phone = {width: 375, height: 560, zoom: 6.75, center: [45.265, -93.79]};
+  const cityMap = viewer({history: cityHistory}, phone);
+  await cityMap.mode('metar');
+  cityMap.frame(0, 'metar');
+  for (const [id, name] of [['KMKT', 'Mankato'], ['KRWF', 'Redwood Falls'], ['KRST', 'Rochester'],
+    ['KSTC', 'St. Cloud'], ['KDLH', 'Duluth']]) {
+    assert.equal(cityMap.marker(id).popup.children[0].textContent, `${name} (${id})`);
+  }
+  const city = cityMap.marker('KMKT');
+  assert.deepEqual(Array.from(city.position), [mankato.lat, mankato.lon]);
+  assert.deepEqual(city.popup.children.slice(2, 5).map(child => child.textContent), [
+    'Temperature: 50.0°F', 'Dewpoint: 45.0°F', 'Wind: 10 mph from 350°',
+  ], 'Mankato displays its own report even when neighboring reports differ');
+  assert.equal(cityMap.marker('KAAA'), undefined, 'Mankato takes priority at a collision');
+  assert.ok(cityMap.marker('KREG') && !cityMap.marker('KREH'), 'Individual plots keep a moderate gap');
+  cityMap.frame(1, 'metar');
+  assert.equal(cityMap.marker('KMKT').popup.children[2].textContent, 'Temperature: 50.0°F',
+    'A neighboring special report cannot affect the individual city plot');
+  cityMap.frame(2, 'metar');
+  assert.equal(cityMap.marker('KMKT'), undefined, 'Neighbors cannot substitute for the city report');
+
+  const cityClouds = viewer({history: cityHistory}, phone);
+  await cityClouds.load();
+  assert.equal(cityClouds.marker('KMKT').popup.children[2].textContent, 'Temperature: 50.0°F');
+
+  console.log('METAR PLOTS passed: hourly metro average, individual priority cities, and regional spacing.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
