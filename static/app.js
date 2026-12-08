@@ -308,7 +308,7 @@ async function loadSatellite(force = false) {
   }
 }
 
-const tabs = ["exp","metar","clouds","radar","satellite","forecast","air-quality"];
+const tabs = ["metar","clouds","radar","satellite","forecast","air-quality"];
 function selectTab(id) {
   window.WeatherFullscreen.select?.(id);
   for(const name of tabs) {$(name).hidden=name!==id; $("tab-"+name).setAttribute("aria-selected",String(name===id)); $("tab-"+name).tabIndex=name===id?0:-1;}
@@ -375,7 +375,7 @@ $("satellite-save-view").addEventListener("click",()=>{
 $("satellite-reset").addEventListener("click",resetSatelliteView);
 document.addEventListener("visibilitychange",()=>{
   if (!document.hidden) {
-    if (!$("exp").hidden || !$("metar").hidden || !$("clouds").hidden) window.WeatherMetars?.refresh();
+    if (!$("metar").hidden || !$("clouds").hidden) window.WeatherMetars?.refresh();
     if (!$("air-quality").hidden) window.WeatherAirQuality?.select("air-quality");
     if (!$("radar").hidden) loadRadar();
     if (!$("satellite").hidden) loadSatellite();

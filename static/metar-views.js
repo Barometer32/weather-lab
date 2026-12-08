@@ -80,12 +80,12 @@ window.WeatherMetars = (() => {
   }
 
   function createView(id){
-    const clouds=id==="clouds",experimental=id==="exp";
-    const mode=experimental?"exp":clouds?"clouds":"plots";
-    const prefix=experimental?"exp":clouds?"metar":"metar-plots";
+    const clouds=id==="clouds";
+    const mode=clouds?"clouds":"plots";
+    const prefix=clouds?"metar":"metar-plots";
     const control=name=>el(prefix+"-"+name);
     const panel=el(id),button=el("refresh-"+prefix),slider=control("timeline"),label=control("time"),status=control("status");
-    const active=new Map(),plotCache=new WeakMap(),experimentCache=new WeakMap();
+    const active=new Map(),plotCache=new WeakMap();
     let map,markers,index=0,followLatest=true,moving=false,defaultSites=[];
     let airportSites,visiblePlotSites;
     const isVisible=()=>activeView?.id===id&&!panel.hidden;
@@ -137,12 +137,7 @@ window.WeatherMetars = (() => {
       index=Math.max(0,Math.min(index,hours.length-1));
       const frame=hours[index];
       let drawn, plotCount;
-      if(experimental){
-        if(!experimentCache.has(frame))experimentCache.set(frame,window.WeatherExpPlots.plots(frame));
-        const averages=experimentCache.get(frame);
-        drawn=spacePlots(averages.map(plot=>[plot]),map).map(([plot])=>plot);
-        plotCount=`${drawn.length} visible · ${averages.length} three-airport averages`;
-      }else if(clouds){
+      if(clouds){
         drawn=visible(frame.stations);
         plotCount=`${frame.stations.length} airport reports`;
       }else{
@@ -167,23 +162,20 @@ window.WeatherMetars = (() => {
         if(!cached){
           const plot=clouds?model.singleStationModel(station,"clouds"):model.combinedStationModel(station,windPlotOptions);
           const popup=node("div");popup.className="cloud-popup";
-          const title=experimental?"Three-airport average":!clouds&&station.name?`${station.name} (${station.station})`:station.station;
+          const title=!clouds&&station.name?`${station.name} (${station.station})`:station.station;
           popup.append(node("strong",title),node("p",station.time?time.format(new Date(station.time)):"Report time unavailable"));
-          if(experimental)popup.append(node("p",station.contributors.join(" · ")+" · equal weights"));
           for(const [label,value] of [["Temperature",station.tempF],["Dewpoint",station.dewpointF]])popup.append(node("p",`${label}: ${Number.isFinite(value)?value.toFixed(1)+"°F":"unavailable"}`));
           const wind=station.wind||{},barb=model.combinedWind(wind,!clouds,!clouds),layer=model.firstCloudLayer(station);
           const speed=barb.speed;
           popup.append(node("p",`Wind: ${Number.isFinite(speed)?Math.round(speed)+" mph":"unknown"}${Number.isFinite(wind.direction)?" from "+Math.round(wind.direction)+"°":wind.variable?" · variable direction":""}`));
-          if(!experimental){
-            popup.append(node("p",`Cloud cover: ${model.skyCode(station)||"unavailable"}`));
-            popup.append(node("p",layer?`${layer.cover}: ${layer.baseFtAGL.toLocaleString()} ft AGL`:model.cloudPlotLabel(station)==="?"?"Cloud report or ceiling height unavailable":"No BKN/OVC layer reported"));
-          }
+          popup.append(node("p",`Cloud cover: ${model.skyCode(station)||"unavailable"}`));
+          popup.append(node("p",layer?`${layer.cover}: ${layer.baseFtAGL.toLocaleString()} ft AGL`:model.cloudPlotLabel(station)==="?"?"Cloud report or ceiling height unavailable":"No BKN/OVC layer reported"));
           if(barb.kind==="barb")popup.append(node("p",`Barb feathers: ${clouds?`${barb.roundedKnots} kt (nearest 5 kt)`:`${barb.roundedMph} mph`}`));
           const icon=L.divIcon({className:"weather-station",html:plot.html,iconSize:plot.size,iconAnchor:plot.anchor});
           cached={icon,popup};plotCache.set(station,cached);
         }
         if(existing){existing.marker.setIcon(cached.icon).setLatLng([station.lat,station.lon]).setPopupContent(cached.popup);existing.station=station;}
-        else {const marker=L.marker([station.lat,station.lon],{icon:cached.icon,title:`${station.station} · ${experimental?"Average":"METAR"}`,keyboard:true}).bindPopup(cached.popup).addTo(markers);active.set(station.station,{marker,station});}
+        else {const marker=L.marker([station.lat,station.lon],{icon:cached.icon,title:`${station.station} · METAR`,keyboard:true}).bindPopup(cached.popup).addTo(markers);active.set(station.station,{marker,station});}
       }
     }
     function update(previous){
@@ -218,7 +210,7 @@ window.WeatherMetars = (() => {
       index=Number(event.target.value);followLatest=index===data.history.length-1;render();
     });
     window.WeatherFullscreen.attach({surfaceId:prefix+"-surface",buttonId:prefix+"-fullscreen",
-      label:experimental?"experimental plots":clouds?"cloud map":"METAR plots",onResize:()=>{resize();render();}});
+      label:clouds?"cloud map":"METAR plots",onResize:()=>{resize();render();}});
     return {id,button,update,resize,render,showError,select(){
       if(map&&window.WeatherDefaultViews?.savedMetar?.(mode))reset();
       render();load();
@@ -252,7 +244,7 @@ window.WeatherMetars = (() => {
     catch(error){activeView?.showError(`${error.message}${data?" Previous reports retained.":""}`);}
     finally{busy=false;button.disabled=false;}
   }
-  const views=new Map(["exp","metar","clouds"].map(id=>[id,createView(id)]));
+  const views=new Map(["metar","clouds"].map(id=>[id,createView(id)]));
   window.WeatherPrepared.subscribe(endpoint,adopt);
   setInterval(()=>{if(!document.hidden)load();},30000);
   window.addEventListener("weather-layout-resize",()=>activeView?.resize());

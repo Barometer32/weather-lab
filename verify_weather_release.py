@@ -30,9 +30,9 @@ def read(base, path):
 
 def check_layout(base):
     html = read(base, "/")
-    assert 'id="tab-exp" aria-selected="true" aria-controls="exp">EXP</button>' in html
-    assert '<section id="exp" role="tabpanel" aria-labelledby="tab-exp">' in html
-    assert '<section id="metar" role="tabpanel" aria-labelledby="tab-metar" hidden>' in html
+    assert 'id="tab-metar" aria-selected="true" aria-controls="metar">METAR PLOTS</button>' in html
+    assert '<section id="metar" role="tabpanel" aria-labelledby="tab-metar">' in html
+    assert 'id="tab-exp"' not in html and '<section id="exp"' not in html
     assert 'id="metar-plots-map" data-station-model="combined-v1"' in html
     assert 'id="tab-observations"' not in html and '<section id="observations"' not in html
     assert 'href="/api/station-plots?view=loop" as="fetch"' in html
@@ -43,7 +43,7 @@ def check_layout(base):
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
     assert '/static/metar-model.js?v=airport-barb-tips-v1' in html
-    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["exp", "metar", "clouds", "radar", "satellite", "forecast", "air-quality"]
+    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["metar", "clouds", "radar", "satellite", "forecast", "air-quality"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
     assert 'rapmet' not in html.lower()
@@ -53,8 +53,8 @@ def check_layout(base):
     assert '/static/avgmetar.js' not in html
     assert '/static/metar-plots.js' not in html
     assert '/static/metar-grid.js' not in html
-    assert '/static/exp-plots.js?v=exp-plots-v1' in html
-    assert '/static/metar-views.js?v=exp-plots-v1' in html
+    assert '/static/exp-plots.js' not in html
+    assert '/static/metar-views.js?v=individual-plots-v2' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
     assert '/static/prepared-data.js?v=exp-plots-v1' in html
@@ -64,12 +64,13 @@ def check_layout(base):
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "dcphase", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=exp-plots-v1' in html
+    assert '/static/app.js?v=individual-plots-v2' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     radar_menu = html.split('id="radar-product"', 1)[1].split("</select>", 1)[0]
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]
-    assert '<option value="base" selected>' in radar_menu
-    assert '/static/style.css?v=exp-plots-v1' in html
+    assert '<option value="base" selected>Lowest tilt (0.5°)</option>' in radar_menu
+    assert '<option value="composite">Composite</option>' in radar_menu
+    assert '/static/style.css?v=individual-plots-v2' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
@@ -78,7 +79,7 @@ def check_layout(base):
     assert "nws-travel.js" not in html and "lamp-hourly.js" not in html
     assert 'id="forecast-hourly"' not in html and 'forecast-switch' not in html
     assert 'tempest' not in html.lower()
-    print("Verified EXP opens first and radar offers only Lowest tilt and Composite.")
+    print("Verified METAR PLOTS opens first and radar offers only Lowest tilt (0.5°) and Composite.")
 
 
 def check_hourly(base):
