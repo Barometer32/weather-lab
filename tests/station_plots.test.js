@@ -106,11 +106,11 @@ const history = Array.from({length: 4}, (_, i) => ({
     airport('KMGG', 45.2354, -93.9896, 38),
     airport('KRNH', 45.1476, -92.5335, 41),
     airport('KLVN', 44.6252, -93.2273, 43),
+    airport('K21D', 45.0002, -92.8549, 43),
     airport('KGYL', 44.7588, -94.0905, 38),
     airport('KRGK', 44.5926, -92.4844, 43),
     airport('KBDH', 45.1111, -95.1258, 41),
     airport('KBRD', 46.4021, -94.1273, 36),
-    airport('KREG', 46.1, -92.600, 43), airport('KREH', 46.1, -92.064, 44),
   ];
   const cityHistory = history.map((frame, i) => ({
     ...frame,
@@ -124,7 +124,7 @@ const history = Array.from({length: 4}, (_, i) => ({
   for (const [id, name] of [['KMKT', 'Mankato'], ['KRWF', 'Redwood Falls'], ['KRST', 'Rochester'],
     ['KSTC', 'St. Cloud'], ['KDLH', 'Duluth'], ['KBDH', 'Willmar'], ['KBRD', 'Brainerd'],
     ['KCBG', 'Cambridge'], ['KMGG', 'Maple Lake'], ['KRNH', 'New Richmond'],
-    ['KLVN', 'Lakeville'], ['KGYL', 'Glencoe'], ['KRGK', 'Red Wing']]) {
+    ['KGYL', 'Glencoe'], ['KRGK', 'Red Wing']]) {
     assert.equal(cityMap.marker(id).popup.children[0].textContent, `${name} (${id})`);
   }
   const city = cityMap.marker('KMKT');
@@ -133,16 +133,27 @@ const history = Array.from({length: 4}, (_, i) => ({
     'Temperature: 50.0°F', 'Dewpoint: 45.0°F', 'Wind: 10 mph from 350°',
   ], 'Mankato displays its own report even when neighboring reports differ');
   assert.equal(cityMap.marker('KAAA'), undefined, 'Mankato takes priority at a collision');
-  assert.ok(cityMap.marker('KREG') && !cityMap.marker('KREH'), 'Individual plots keep a moderate gap');
   cityMap.frame(1, 'metar');
   assert.equal(cityMap.marker('KMKT').popup.children[2].textContent, 'Temperature: 50.0°F',
     'A neighboring special report cannot affect the individual city plot');
   cityMap.frame(2, 'metar');
   assert.equal(cityMap.marker('KMKT'), undefined, 'Neighbors cannot substitute for the city report');
 
+  const zoomedMetro = viewer({history: cityHistory}, {width: 1000, height: 700, zoom: 10});
+  await zoomedMetro.mode('metar');
   const cityClouds = viewer({history: cityHistory}, phone);
   await cityClouds.load();
   assert.equal(cityClouds.marker('KMKT').popup.children[2].textContent, 'Temperature: 50.0°F');
+  for (const id of ['KLVN', 'K21D']) {
+    assert.ok(zoomedMetro.inViewport(cityReports.find(report => report.station === id)));
+    assert.equal(zoomedMetro.marker(id), undefined, `${id} stays off METAR PLOTS when zoomed in`);
+    assert.ok(cityClouds.marker(id), `${id} is still available in CLOUDS`);
+  }
+
+  const fillerReports = [airport('KREG', 46.1, -92.65, 43), airport('KREH', 46.1, -92.65 + 60 * 360 / (256 * 2 ** 7), 44)];
+  const filler = viewer({history: history.map(frame => ({...frame, stations: fillerReports}))}, phone);
+  await filler.mode('metar');
+  assert.deepEqual(filler.ids(), ['KREG'], 'Two filler plots 60 pixels apart are thinned');
 
   console.log('METAR PLOTS passed: hourly metro average, individual priority cities, and regional spacing.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

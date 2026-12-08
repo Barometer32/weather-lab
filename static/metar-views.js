@@ -8,16 +8,16 @@ window.WeatherMetars = (() => {
   const metroPlotId=metroAirports.join("/");
   const priorityAirports=new Map([
     ["KMKT","Mankato"],["KRWF","Redwood Falls"],["KRST","Rochester"],["KSTC","St. Cloud"],["KDLH","Duluth"],
-    // Keep distinct reporting points north, northwest, east, south, southwest, and southeast of the metro.
+    // Keep distinct reporting points north, northwest, east, southwest, and southeast of the metro.
     ["KCBG","Cambridge"],["KMGG","Maple Lake"],["KRNH","New Richmond"],
-    ["KLVN","Lakeville"],["KGYL","Glencoe"],["KRGK","Red Wing"],
+    ["KGYL","Glencoe"],["KRGK","Red Wing"],
     ["KBDH","Willmar"],["KBRD","Brainerd"],["KMML","Marshall"],["KAXN","Alexandria"],
     ["KONA","Winona"],["KAUM","Austin"],["KAEL","Albert Lea"],["KFBL","Faribault"],
     ["KFRM","Fairmont"],["KOTG","Worthington"],["KBJI","Bemidji"],["KGPZ","Grand Rapids"],["KHIB","Hibbing"],
     ["KEAU","Eau Claire"],["KLSE","La Crosse"],["KMCW","Mason City"],["KFSD","Sioux Falls"],["KFAR","Fargo"],
   ]);
-  const prioritySpacing=30,regionalSpacing=52;
-  const plotExclusions=new Set(["KSGS","KSTP","KANE"]);
+  const prioritySpacing=30,regionalSpacing=68;
+  const plotExclusions=new Set(["KSGS","KSTP","KANE","KLVN","K21D"]);
   const regionalView=[[43.68,-95.4],[46.85,-92.18]];
   const windPlotOptions={dot:true,mphBarbs:true,compact:true};
   const cloudAvailable=station=>["CLR","SKC","NSC","NCD","CAVOK","FEW","SCT","BKN","OVC","VV"].includes(model.skyCode(station))&&model.cloudPlotLabel(station)!=="?";
