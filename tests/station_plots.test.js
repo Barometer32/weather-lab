@@ -7,8 +7,10 @@ const airport = (station, lat, lon, tempF, name = station) => ({
   wind: {speedMph: 0}, layers: [{cover: 'BKN', baseFtAGL: 2000}],
 });
 const msp = airport('KMSP', 44.8852, -93.2313, 30, 'Minneapolis–St. Paul');
+const metroId = 'KMSP/KFCM/KMIC';
+const midpoint = [(44.8852 + 44.8321 + 45.0623) / 3, (-93.2313 - 93.4705 - 93.3511) / 3];
 const stations = [
-  {...msp, station: 'KAAA', tempF: 60},
+  airport('KAAA', ...midpoint, 60),
   airport('KANE', 45.1450, -93.2110, 32),
   airport('KBRD', 45.1800, -93.0650, 43),
   airport('KWES', 45.1200, -93.1000, 48),
@@ -34,52 +36,61 @@ const history = Array.from({length: 4}, (_, i) => ({
 (async () => {
   const map = viewer({history}, {width: 1800, height: 1300, zoom: 11});
   await map.mode('metar');
-  const visible = ['KFCM', 'KMIC', 'KMSP', 'KWES'];
   for (let i = 0; i < 4; i++) {
     map.frame(i, 'metar');
-    assert.deepEqual(map.ids(), visible, 'Only complete, nonoverlapping station plots appear in every frame');
-    const marker = map.marker('KMSP');
-    assert.deepEqual(Array.from(marker.position), [msp.lat, msp.lon]);
-    assert.equal(marker.popup.children[0].textContent, 'Minneapolis–St. Paul (KMSP)');
-    assert.equal(marker.popup.children[2].textContent, `Temperature: ${(30 + i).toFixed(1)}°F`);
+    assert.deepEqual(map.ids(), [metroId, 'KWES'], 'The midpoint and eligible individual sites appear across the loop');
+    const marker = map.marker(metroId);
+    assert.deepEqual(Array.from(marker.position), midpoint);
+    assert.equal(marker.popup.children[0].textContent, 'Twin Cities average (KMSP/KFCM/KMIC)');
+    assert.equal(marker.popup.children[2].textContent, `Temperature: ${(33 + i).toFixed(1)}°F`);
+    assert.equal(marker.popup.children[3].textContent, 'Dewpoint: 28.0°F');
+    assert.equal(map.marker('KWES').popup.children[0].textContent, 'KWES (KWES)');
   }
   map.zoom(5);
-  assert.ok(map.marker('KMSP') && !map.marker('KAAA'), 'KMSP wins a collision against an ordinary station');
-  assert.ok(['KFCM', 'KMIC'].some(id => !map.marker(id)), 'Tight zoom does not force overlapping metro plots');
+  assert.ok(map.marker(metroId) && !map.marker('KAAA'), 'The regional average wins a collision at the midpoint');
   const closer = viewer({history}, {width: 2800, height: 2200, zoom: 12});
   await closer.mode('metar');
   assert.ok(closer.marker('KEAS') && closer.marker('KWES'), 'A neighboring plot appears when zoom clears the wind barb');
   const clouds = viewer({history}, {width: 1800, height: 1300, zoom: 11});
   await clouds.load();
   assert.ok(clouds.marker('KSGS') && clouds.marker('KSTP') && clouds.marker('KANE') && clouds.marker('KGAP'));
-  // Wind directions from the Dec. 3 loop where Flying Cloud was hidden.
-  const metroReports = [
-    ['KFCM', [[20, 8.1], [60, 9.2], [70, 4.6], [30, 4.6]]],
-    ['KMIC', [[20, 8.1], [40, 6.9], [60, 6.9], [40, 5.8]]],
-    ['KMSP', [[50, 10.4], [40, 9.2], [80, 11.5], [60, 5.8]]],
+  assert.ok(clouds.marker('KMSP') && clouds.marker('KFCM') && clouds.marker('KMIC'));
+  assert.equal(clouds.marker(metroId), undefined);
+
+  const incomplete = viewer({history: history.map((frame, i) => i === 1 ? {
+    ...frame, stations: frame.stations.map(station => station.station === 'KMIC' ? {
+      ...station, reportType: 'SPECI',
+    } : station),
+  } : frame)}, {width: 1800, height: 1300, zoom: 11});
+  await incomplete.mode('metar');
+  incomplete.frame(1, 'metar');
+  assert.equal(incomplete.marker(metroId), undefined, 'A special observation cannot complete the routine average');
+  assert.ok(incomplete.marker('KWES'), 'Other valid airport reports remain visible');
+  incomplete.frame(2, 'metar');
+  assert.ok(incomplete.marker(metroId), 'Other hours retain their three-report average');
+
+  const calm = {speedMph: 0};
+  const directions = (speeds, bearings) => speeds.map((speedMph, i) => ({speedMph, direction: bearings[i]}));
+  const winds = [
+    directions([10, 16, 10], [350, 0, 10]),
+    [{speedMph: 12, variable: true}, ...directions([9, 6], [90, 90])],
+    [calm, calm, calm],
+    directions([9, 9, 9], [0, 120, 240]),
   ];
-  const screenshotHistory = history.map((frame, i) => ({
+  const metroHistory = history.map((frame, i) => ({
     ...frame,
-    stations: metroReports.map(([id, observations]) => {
-      const [direction, speedMph] = observations[i];
-      return {...stations.find(station => station.station === id), wind: {direction, speedMph}};
-    }),
+    stations: metroId.split('/').map((id, j) => ({
+      ...frame.stations.find(station => station.station === id), wind: winds[i][j],
+    })),
   }));
-  const metro = viewer({history: screenshotHistory},
-    {width: 1495, height: 610, zoom: 8.25, center: [44.673, -93.536]});
+  const metro = viewer({history: metroHistory}, {width: 375, height: 560, zoom: 8.25});
   await metro.mode('metar');
+  const expectedWind = ['12 mph from 0°', '9 mph · variable direction', '0 mph', '9 mph · variable direction'];
   for (let i = 0; i < 4; i++) {
     metro.frame(i, 'metar');
-    assert.deepEqual(metro.ids(), ['KFCM', 'KMIC', 'KMSP'], 'Flying Cloud fits in every hour at the screenshot zoom');
+    assert.deepEqual(metro.ids(), [metroId], 'The midpoint is visible on a phone-sized map');
+    assert.equal(metro.marker(metroId).popup.children[4].textContent, `Wind: ${expectedWind[i]}`);
   }
-  const regularIcon = metro.marker('KFCM').icon.html;
-  metro.zoom(8.5);
-  assert.equal(metro.marker('KFCM').icon.html, regularIcon, 'Zooming in preserves the full-size barb');
-  assert.match(regularIcon, /data-mph="5"/, 'The barb retains its mph feathers');
-  metro.zoom(8.25);
-  assert.equal(metro.marker('KFCM').icon.html, regularIcon, 'The closer spacing keeps the full-size barb');
-  metro.zoom(8);
-  assert.ok(!metro.marker('KFCM') && metro.marker('KMSP'), 'A conflict farther down the shaft still hides the plot');
 
-  console.log('METAR PLOTS passed: individual reports, metro priority, plot-only exclusions, and steady overlap filtering.');
+  console.log('METAR PLOTS passed: three-station hourly average, individual regional reports, and steady overlap filtering.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
