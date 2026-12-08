@@ -6,12 +6,12 @@
   <meta name="description" content="Hourly airport plots, cloud maps, MPX radar, GOES satellite imagery, and the NWS Hopkins forecast.">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/vendor/leaflet.css">
-  <link rel="stylesheet" href="/static/style.css?v=current-metar-v1">
+  <link rel="stylesheet" href="/static/style.css?v=current-metar-v2">
   <link rel="preload" href="/api/current" as="fetch" crossorigin="anonymous">
   <link rel="preload" href="/api/station-plots?view=loop" as="fetch" crossorigin="anonymous">
-  <script defer src="/static/sun-angle.js?v=individual-plots-v1"></script>
-  <script defer src="/static/prepared-data.js?v=current-metar-v1"></script>
-  <script defer src="/static/current-hourly.js?v=hourly-average-v1"></script>
+  <script defer src="/static/sun-angle.js?v=current-metar-v2"></script>
+  <script defer src="/static/prepared-data.js?v=current-metar-v2"></script>
+  <script defer src="/static/current-hourly.js?v=hourly-average-v2"></script>
   <script defer src="/static/vendor/leaflet.js?v=1.9.4"></script>
   <script defer src="/static/native-radar.js?v=radar-products-v1"></script>
   <script defer src="/static/map-fullscreen.js?v=individual-plots-v2"></script>
@@ -39,22 +39,17 @@
 <section id="current" role="tabpanel" aria-labelledby="tab-current">
   <div class="section-heading">
     <div><h1>Twin Cities average</h1><p>KMSP · KFCM · KMIC</p></div>
-    <button class="secondary" id="refresh-current">Refresh</button>
+    <div class="metar-view-controls">
+      <span class="sun-angle-readout" title="Current apparent solar elevation in Hopkins, MN"><span class="sun-angle-label">Sun angle</span> <strong id="current-sun-angle">—</strong></span>
+      <button class="secondary" id="refresh-current">Refresh</button>
+    </div>
   </div>
   <p id="current-status" role="status">Loading hourly reports…</p>
-  <div class="current-live-summary" role="group" aria-label="Latest hourly average">
-    <div class="live-reading"><h2>Temperature</h2><p id="current-temp">—</p></div>
-    <div class="live-reading"><h2>Dew point</h2><p id="current-dewpoint">—</p></div>
-    <div class="live-reading"><h2>Wind</h2><p id="current-wind">—</p></div>
-  </div>
-  <div class="current-history">
-    <h2 id="current-history-title">Last 12 hours</h2>
-    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="current-history-title">
-      <table aria-labelledby="current-history-title">
-        <thead><tr><th scope="col">Central time</th><th scope="col">Temp.</th><th scope="col">Dew point</th><th scope="col">Wind</th></tr></thead>
-        <tbody id="current-history"></tbody>
-      </table>
-    </div>
+  <div class="table-wrap current-history" tabindex="0" role="region" aria-label="Current hour and previous 12 hours">
+    <table aria-label="Hourly Twin Cities averages">
+      <thead><tr><th scope="col">Time (CT)</th><th scope="col">Temp.</th><th scope="col">Dew point</th><th scope="col">Wind speed</th><th scope="col">Direction</th></tr></thead>
+      <tbody id="current-history"></tbody>
+    </table>
   </div>
 </section>
 

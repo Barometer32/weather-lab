@@ -30,7 +30,7 @@ def test_current_uses_only_complete_three_station_routine_averages():
         reports = [{"station": station, "reportType": "METAR", "time": stamp,
                     "temp": temp, "dewp": temp - 5, "wspd": speed, "wdir": direction}
                    for station, temp, speed, direction in (
-                       ("KMSP", 0, 8, 350), ("KFCM", 5, 8, 10), ("KMIC", 10, 8, 0),
+                       ("KMSP", 0, 8, 350), ("KFCM", 5, 8, 10), ("KMIC", 10, 8, "VRB"),
                        ("KSTP", 20, 0, None))]
         if offset == 0:
             reports[2]["reportType"] = "SPECI"
@@ -44,11 +44,15 @@ def test_current_uses_only_complete_three_station_routine_averages():
     saved.assert_called_once_with("metar-clouds")
     download.assert_not_called()
     rows = response.json["history"]
-    assert [row["hour"] for row in rows] == [frame["hour"] for frame in history]
+    assert len(rows) == 13
+    assert [row["hour"] for row in rows[:12]] == [frame["hour"] for frame in history]
+    assert response.json["pending"] and response.json["nextCheckAt"] == app.iso(now + timedelta(minutes=2))
     assert rows[0] == {"hour": history[0]["hour"], "available": False,
                        "tempF": None, "dewpointF": None, "wind": None}
     assert rows[1]["available"] and rows[1]["tempF"] == 41 and rows[1]["dewpointF"] == 32
-    assert rows[1]["wind"]["speedMph"] == 9.2 and rows[1]["wind"]["direction"] % 360 == 0
+    wind = rows[1]["wind"]
+    assert wind["speedMph"] == 9.206 and wind["speedCount"] == 3
+    assert wind["directionCount"] == 2 and wind["direction"] % 360 == 0
 
 
 def test_retired_routes_do_not_read_storage_or_download_anything():

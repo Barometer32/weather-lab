@@ -109,7 +109,7 @@ def collect_satellite(store, now):
 
 
 def collect_metar_clouds(store, now):
-    from metar_clouds import STATION_POLICY, LOOP_KEY, collect, prepared_loop, ready_plot_frames
+    from metar_clouds import STATION_POLICY, LOOP_KEY, collect, prepare_current_history, prepared_loop, ready_plot_frames
     previous = store.read_json("live/metar-clouds.json")
     target = weather.iso(now.replace(minute=0, second=0, microsecond=0))
     ready = (previous and previous.get("collectionMode") == "official-hourly-archive"
@@ -134,6 +134,15 @@ def collect_metar_clouds(store, now):
                 store.write_json(LOOP_KEY, loop)
             return {"stations": len(previous["stations"]), "status": "already prepared for this check"}
     data = collect(weather.download, now, previous)
+    archive = ()
+    if previous and "currentHistory" not in previous:
+        try:
+            # The old regional snapshot only has 12 hours. Seed the extra
+            # history hour from the official three-airport archive once.
+            archive = weather.get_reports()
+        except (OSError, ValueError):
+            app.logger.warning("Could not seed prior Twin Cities hours from the METAR archive")
+    data["currentHistory"] = prepare_current_history(data, previous or {}, now, archive)
     # Publish all three views atomically through one canonical prepared object.
     store.write_json("live/metar-clouds.json", data)
     loop = prepared_loop(data)

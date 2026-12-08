@@ -37,6 +37,35 @@ def test_hour_is_revisited_every_two_minutes_including_after_20():
     assert len(store.data['live/metar-clouds.json']['history'])==12
 
 
+@pytest.mark.parametrize("arrival_minute,accepted", [(14, True), (16, False)])
+def test_current_cutoff_is_independent_of_the_maps_and_persists(arrival_minute, accepted):
+    store = saved_store()
+    oldest = HOUR - timedelta(hours=12)
+    archive_rows = [{"icaoId": station, "metarType": "METAR", "temp": 10, "dewp": 5,
+                     "wspd": 3, "wdir": 90, "obsTime": (oldest-timedelta(minutes=7)).timestamp()}
+                    for station in ("KMSP", "KFCM", "KMIC")]
+    next_hour = HOUR + timedelta(hours=1)
+    next_report = metar_clouds.parse_reports(xml(xml_report(next_hour-timedelta(minutes=7))), next_hour)
+    batches = [{"reports": reports} for reports in (fresh("KFCM"), fresh("KMIC"), next_report)]
+    with patch("app.get_reports", return_value=archive_rows) as seed, \
+            patch("metar_history.fetch_history", side_effect=batches):
+        collector.collect_metar_clouds(store, HOUR + timedelta(minutes=2))
+        initial = store.data["live/metar-clouds.json"]
+        waiting = metar_clouds.current_hourly_view(initial, HOUR + timedelta(minutes=14))
+        assert waiting["pending"] and waiting["nextCheckAt"] == metar_clouds.iso(HOUR + timedelta(minutes=15))
+        assert waiting["history"][-1]["hour"] == metar_clouds.iso(oldest)
+        assert waiting["history"][-1]["available"]
+        collector.collect_metar_clouds(store, HOUR + timedelta(minutes=arrival_minute))
+        saved = store.data["live/metar-clouds.json"]
+        current = metar_clouds.current_hourly_view(saved, HOUR + timedelta(minutes=16))
+        assert not current["pending"] and current["history"][0]["available"] is accepted
+        assert {row["station"] for row in saved["stations"]} == {"KMSP", "KFCM", "KMIC"}
+        collector.collect_metar_clouds(store, next_hour + timedelta(minutes=2))
+        next_view = metar_clouds.current_hourly_view(store.data["live/metar-clouds.json"], next_hour)
+        assert next_view["history"][1] == current["history"][0]
+    seed.assert_called_once_with()
+
+
 def test_entire_missing_hour_still_retries_after_20_and_preserves_saved_history():
     store=saved_store();original=store.data['live/metar-clouds.json']
     with patch('metar_history.fetch_history',side_effect=TimeoutError('NOAA unavailable')) as source:

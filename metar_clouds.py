@@ -15,6 +15,8 @@ EXCLUDED_STATIONS = frozenset({"KCFE"})
 STATION_POLICY = "airport-exclude-kcfe-v1"
 LOOP_KEY = "live/metar-loop.json"
 LOOP_VERSION = "prepared-hourly-loop-v1"
+CURRENT_HOURS = 13
+CURRENT_GRACE = timedelta(minutes=15)
 
 
 def included_station(station):
@@ -267,8 +269,59 @@ def observation_reports(data):
     from app import STATIONS
     return [{**row, "icaoId": row["station"], "metarType": row["reportType"],
              "obsTime": datetime.fromisoformat(row["time"].replace("Z", "+00:00")).timestamp()}
-            for hour in data["history"] for row in hour["stations"]
+            for hour in data.get("history", []) for row in hour["stations"]
             if row["station"] in STATIONS]
+
+
+def current_hour_slots(now):
+    target = now.replace(minute=0, second=0, microsecond=0)
+    return [target - timedelta(hours=i) for i in range(CURRENT_HOURS)]
+
+
+def prepare_current_history(data, previous, now, archive=()):
+    """Keep complete CURRENT averages independent of the changing map archive."""
+    from app import hourly_snapshot, receipt_timestamp
+    slots = current_hour_slots(now)
+    saved = previous.get("currentHistory")
+    complete = {row["hour"]: row for row in saved or [] if row["available"]}
+    reports = observation_reports(data)
+    if saved is None:
+        legacy = observation_reports(previous)
+        seed = [*reports, *legacy, *archive]
+    for hour in slots:
+        label = iso(hour)
+        if label in complete:
+            continue
+        if hour == slots[0] and now < hour + CURRENT_GRACE:
+            candidates = reports
+        elif saved is None:
+            # Seed pre-upgrade hours once. The current slot may only be seeded
+            # from reports the previous collector had already published.
+            candidates = seed if hour < slots[0] else legacy
+        else:
+            continue
+        if hour == slots[0]:
+            cutoff = (hour + CURRENT_GRACE).timestamp()
+            candidates = [report for report in candidates if receipt_timestamp(report) <= cutoff]
+        result = hourly_snapshot(candidates, hour, now, mean_digits=3)
+        if result["qa"]["allStationsUsed"]:
+            complete[label] = {key: result[key] for key in ("hour", "tempF", "dewpointF", "wind")}
+            complete[label]["available"] = True
+    return [complete[iso(hour)] for hour in slots if iso(hour) in complete]
+
+
+def current_hourly_view(data, now):
+    slots = current_hour_slots(now)
+    prepared = "currentHistory" in data
+    saved = data["currentHistory"] if prepared else prepare_current_history(data, data, now)
+    by_hour = {row["hour"]: row for row in saved}
+    history = [by_hour.get(iso(hour), {"hour": iso(hour), "available": False,
+                                      "tempF": None, "dewpointF": None, "wind": None}) for hour in slots]
+    cutoff = slots[0] + CURRENT_GRACE
+    pending = not history[0]["available"] and now < cutoff
+    next_check = min(now + timedelta(minutes=2), cutoff) if pending else slots[0] + timedelta(hours=1)
+    return {"history": history, "pending": pending, "prepared": prepared, "stale": data.get("stale", False),
+            "serverTime": iso(now), "nextCheckAt": iso(next_check)}
 
 
 def collect(download, now, previous=None):

@@ -39,7 +39,9 @@ def check_layout(base):
     assert 'id="tab-observations"' not in html and '<section id="observations"' not in html
     assert 'href="/api/station-plots?view=loop" as="fetch"' in html
     assert 'href="/api/current" as="fetch"' in html
-    assert '/static/current-hourly.js?v=hourly-average-v1' in html
+    assert '/static/current-hourly.js?v=hourly-average-v2' in html
+    assert html.index('id="current-sun-angle"') < html.index('id="refresh-current"')
+    assert 'id="current-temp"' not in html
     assert 'airport-observations.js' not in html
     assert 'rtma-observations.js' not in html
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
@@ -59,8 +61,8 @@ def check_layout(base):
     assert '/static/metar-views.js?v=city-plots-v3' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=current-metar-v1' in html
-    assert '/static/sun-angle.js?v=individual-plots-v1' in html
+    assert '/static/prepared-data.js?v=current-metar-v2' in html
+    assert '/static/sun-angle.js?v=current-metar-v2' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html and 'id="metar-plots-sun-angle"' in html
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
@@ -72,7 +74,7 @@ def check_layout(base):
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]
     assert '<option value="base" selected>Lowest tilt (0.5°)</option>' in radar_menu
     assert '<option value="composite">Composite</option>' in radar_menu
-    assert '/static/style.css?v=current-metar-v1' in html
+    assert '/static/style.css?v=current-metar-v2' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
@@ -87,13 +89,13 @@ def check_layout(base):
 def check_hourly(base):
     current = json.loads(read(base, "/api/current"))
     history = current["history"]
-    assert len(history) == 12 and not current.get("stale")
+    assert len(history) == 13 and current["prepared"] and not current.get("stale")
     hours = [datetime.fromisoformat(row["hour"].replace("Z", "+00:00")) for row in history]
     assert all((a - b).total_seconds() == 3600 for a, b in zip(hours, hours[1:]))
     assert any(row["available"] for row in history[:2]), "No recent complete Twin Cities average"
     for row in history:
         assert all((row[key] is not None) == row["available"] for key in ("tempF", "dewpointF", "wind"))
-    print("Verified CURRENT has a recent Twin Cities average and 12 hourly slots.")
+    print("Verified CURRENT has a recent Twin Cities average and 13 hourly slots.")
 
     data = json.loads(read(base, "/api/station-plots?view=loop"))
     assert data.get("loopVersion") == "prepared-hourly-loop-v1"

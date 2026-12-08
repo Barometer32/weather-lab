@@ -19,7 +19,7 @@ def test_populated_current_hour_with_shutdown_gaps_is_repaired_after_catchup_dea
     store = Store()
     store.data["live/metar-clouds.json"] = shutdown_gap()
     assert metar.prepared_loop(store.data["live/metar-clouds.json"]) is None
-    with patch("metar_history.fetch_history", return_value=archive(5)) as source:
+    with patch("metar_history.fetch_history", return_value=archive(5)) as source, patch("app.get_reports", return_value=[]):
         result = collector.collect_metar_clouds(store, HOUR + timedelta(minutes=25))
     assert source.call_args.kwargs == {"hours": 5}
     assert result["loopReady"]
@@ -48,7 +48,7 @@ def test_incomplete_recovery_never_erases_previously_usable_loop():
     store.data["live/metar-clouds.json"] = shutdown_gap()
     previous = metar.prepared_loop(metar.snapshot(archive(5)["reports"], HOUR))
     store.data[metar.LOOP_KEY] = deepcopy(previous)
-    with patch("metar_history.fetch_history", return_value=archive(3)):
+    with patch("metar_history.fetch_history", return_value=archive(3)), patch("app.get_reports", return_value=[]):
         result = collector.collect_metar_clouds(store, HOUR + timedelta(minutes=25))
     assert not result["loopReady"]
     assert store.data[metar.LOOP_KEY] == previous

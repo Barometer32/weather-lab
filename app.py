@@ -202,7 +202,7 @@ def routine_report_rank(report, target):
     return abs(report["obsTime"] - expected), -report["obsTime"], -receipt_timestamp(report)
 
 
-def hourly_snapshot(reports, target, as_of):
+def hourly_snapshot(reports, target, as_of, *, mean_digits=1):
     chosen = []
     for station in STATIONS:
         eligible = [r for r in reports if r.get("icaoId") == station
@@ -210,7 +210,7 @@ def hourly_snapshot(reports, target, as_of):
         # Prefer :53, then newest report/correction receipt at the same timestamp.
         if eligible:
             chosen.append(metar_precision(min(eligible, key=lambda r: routine_report_rank(r, target))))
-    return summarize(chosen, target)
+    return summarize(chosen, target, mean_digits=mean_digits)
 
 
 def metar_precision(report, *, fallback=True):
@@ -414,20 +414,13 @@ def index():
 
 @app.get("/api/current")
 def current_api():
-    from metar_clouds import observation_reports
+    from metar_clouds import current_hourly_view
     headers = {"Cache-Control": "no-store"}
     try:
         data = prepared_hourly_snapshot("metar-clouds")
         if not data or data.get("version") not in (2, 3):
             raise ValueError("Prepared hourly METAR history is unavailable")
-        reports = observation_reports(data)
-        hourly = observations(reports=reports, now=utcnow())["history"]
-        history = []
-        for hour in hourly:
-            complete = hour["qa"]["allStationsUsed"]
-            history.append({"hour": hour["hour"], "available": complete,
-                            **{key: hour[key] if complete else None for key in ("tempF", "dewpointF", "wind")}})
-        return jsonify(history=history, stale=data.get("stale", False)), 200, headers
+        return jsonify(current_hourly_view(data, utcnow())), 200, headers
     except ValueError:
         return jsonify(error="Hourly airport reports are being prepared."), 503, headers
     except Exception:

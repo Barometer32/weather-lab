@@ -7,7 +7,7 @@ GitHub branch: `rtmetar-default-20261111`.
 
 ## Current pages
 
-- **CURRENT** opens first. It shows the latest complete hourly temperature, dew point, and wind average of KMSP, KFCM, and KMIC, with a 12-hour history in Central time.
+- **CURRENT** opens first. It shows the current hour and 12 previous hours of KMSP, KFCM, and KMIC averages in Central time. The collector saves the first complete set for each hour. If any of the three reports are still unavailable 15 minutes past the hour, the row is marked Missing. The sun angle appears beside Refresh.
 - **METAR** includes a priority plot at the midpoint of KMSP, KFCM, and KMIC that shows their equal-weight official hourly average when all three reports are available. Larger regional cities and airports around the metro get priority for their own routine reports. Other airports fill gaps with more spacing over the four-hour loop. KSGS, KSTP, KANE, KLVN, and K21D are excluded. The map shows Fahrenheit temperatures and dewpoints, mph wind barbs, and the live Hopkins sun angle.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
