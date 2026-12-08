@@ -12,7 +12,7 @@ const midpoint = [(44.8852 + 44.8321 + 45.0623) / 3, (-93.2313 - 93.4705 - 93.35
 const stations = [
   airport('KAAA', ...midpoint, 60),
   airport('KANE', 45.1450, -93.2110, 32),
-  airport('KBRD', 45.1800, -93.0650, 43),
+  airport('KBRX', 45.1800, -93.0650, 43),
   airport('KWES', 45.1200, -93.1000, 48),
   airport('KEAS', 45.1200, -93.1000 + 34 * 360 / (256 * 2 ** 11), 52),
   airport('KFCM', 44.8321, -93.4705, 36),
@@ -28,7 +28,7 @@ const history = Array.from({length: 4}, (_, i) => ({
   stations: stations.filter(station => i !== 1 || station.station !== 'KGAP')
     .map(station => ({
       ...station, tempF: station.tempF + i,
-      reportType: station.station === 'KBRD' && i === 1 ? 'SPECI' : 'METAR',
+      reportType: station.station === 'KBRX' && i === 1 ? 'SPECI' : 'METAR',
       wind: station.station === 'KWES' && i === 1 ? {speedMph: 20, direction: 90} : station.wind,
     })),
 }));
@@ -102,19 +102,29 @@ const history = Array.from({length: 4}, (_, i) => ({
     airport('KRST', 43.9040, -92.4921, 33),
     airport('KSTC', 45.5442, -94.0516, 37),
     airport('KDLH', 46.8435, -92.1866, 40),
-    airport('KREG', 45.6, -92.600, 43), airport('KREH', 45.6, -92.064, 44),
+    airport('KCBG', 45.5570, -93.2640, 39),
+    airport('KMGG', 45.2354, -93.9896, 38),
+    airport('KRNH', 45.1476, -92.5335, 41),
+    airport('KLVN', 44.6252, -93.2273, 43),
+    airport('KGYL', 44.7588, -94.0905, 38),
+    airport('KRGK', 44.5926, -92.4844, 43),
+    airport('KBDH', 45.1111, -95.1258, 41),
+    airport('KBRD', 46.4021, -94.1273, 36),
+    airport('KREG', 46.1, -92.600, 43), airport('KREH', 46.1, -92.064, 44),
   ];
   const cityHistory = history.map((frame, i) => ({
     ...frame,
     stations: cityReports.filter(row => i !== 2 || row.station !== 'KMKT')
       .map(row => i === 1 && row.station === 'KACQ' ? {...row, reportType: 'SPECI'} : row),
   }));
-  const phone = {width: 375, height: 560, zoom: 6.75, center: [45.265, -93.79]};
+  const phone = {width: 375, height: 560, zoom: 7, center: [45.265, -93.79]};
   const cityMap = viewer({history: cityHistory}, phone);
   await cityMap.mode('metar');
   cityMap.frame(0, 'metar');
   for (const [id, name] of [['KMKT', 'Mankato'], ['KRWF', 'Redwood Falls'], ['KRST', 'Rochester'],
-    ['KSTC', 'St. Cloud'], ['KDLH', 'Duluth']]) {
+    ['KSTC', 'St. Cloud'], ['KDLH', 'Duluth'], ['KBDH', 'Willmar'], ['KBRD', 'Brainerd'],
+    ['KCBG', 'Cambridge'], ['KMGG', 'Maple Lake'], ['KRNH', 'New Richmond'],
+    ['KLVN', 'Lakeville'], ['KGYL', 'Glencoe'], ['KRGK', 'Red Wing']]) {
     assert.equal(cityMap.marker(id).popup.children[0].textContent, `${name} (${id})`);
   }
   const city = cityMap.marker('KMKT');

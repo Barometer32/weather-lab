@@ -6,10 +6,17 @@ window.WeatherMetars = (() => {
   const endpoint="/api/station-plots?view=loop";
   const historyHours=4,metroAirports=["KMSP","KFCM","KMIC"];
   const metroPlotId=metroAirports.join("/");
-  const priorityCities=new Map([
+  const priorityAirports=new Map([
     ["KMKT","Mankato"],["KRWF","Redwood Falls"],["KRST","Rochester"],["KSTC","St. Cloud"],["KDLH","Duluth"],
+    // Keep distinct reporting points north, northwest, east, south, southwest, and southeast of the metro.
+    ["KCBG","Cambridge"],["KMGG","Maple Lake"],["KRNH","New Richmond"],
+    ["KLVN","Lakeville"],["KGYL","Glencoe"],["KRGK","Red Wing"],
+    ["KBDH","Willmar"],["KBRD","Brainerd"],["KMML","Marshall"],["KAXN","Alexandria"],
+    ["KONA","Winona"],["KAUM","Austin"],["KAEL","Albert Lea"],["KFBL","Faribault"],
+    ["KFRM","Fairmont"],["KOTG","Worthington"],["KBJI","Bemidji"],["KGPZ","Grand Rapids"],["KHIB","Hibbing"],
+    ["KEAU","Eau Claire"],["KLSE","La Crosse"],["KMCW","Mason City"],["KFSD","Sioux Falls"],["KFAR","Fargo"],
   ]);
-  const individualSpacing=44;
+  const prioritySpacing=30,regionalSpacing=52;
   const plotExclusions=new Set(["KSGS","KSTP","KANE"]);
   const regionalView=[[43.68,-95.4],[46.85,-92.18]];
   const windPlotOptions={dot:true,mphBarbs:true,compact:true};
@@ -55,14 +62,14 @@ window.WeatherMetars = (() => {
       .filter(station=>station.reportType==="METAR"&&!plotExclusions.has(station.station))
       .map(station=>[station.station,station])));
     const metro=byHour.map((stations,i)=>metroPlot(stations,frames[i].hour));
-    const cities=[...priorityCities].map(([id,name])=>byHour.map(hour=>{
+    const priority=[...priorityAirports].map(([id,name])=>byHour.map(hour=>{
       const report=hour.get(id);
       return report?{...report,name}:null;
     }));
-    const regional=[...byHour.at(-1).keys()].filter(id=>!metroAirports.includes(id)&&!priorityCities.has(id))
+    const regional=[...byHour.at(-1).keys()].filter(id=>!metroAirports.includes(id)&&!priorityAirports.has(id))
       .map(id=>byHour.map(hour=>hour.get(id))).filter(reports=>reports.every(Boolean));
-    // Give the midpoint and city plots first claim on visible space.
-    return [...[metro,...cities].filter(reports=>reports.some(Boolean)),...regional];
+    // Give the midpoint and coverage airports first claim on visible space.
+    return [...[metro,...priority].filter(reports=>reports.some(Boolean)),...regional];
   }
   function boxesOverlap(a,b,padding){
     return a.right+padding>b.left&&b.right+padding>a.left
@@ -89,7 +96,7 @@ window.WeatherMetars = (() => {
     const size=map.getSize(),selected=[];
     for(const reports of sites){
       const id=reports.find(Boolean).station;
-      const priority=id===metroPlotId||priorityCities.has(id);
+      const priority=id===metroPlotId||priorityAirports.has(id);
       const points=reports.map(station=>station?map.latLngToContainerPoint([station.lat,station.lon]):null);
       if(points.some(p=>p&&(p.x<0||p.y<0||p.x>size.x||p.y>size.y)))continue;
       // Keep the same set of plots while stepping through any of the four hours.
@@ -97,8 +104,8 @@ window.WeatherMetars = (() => {
       const overlaps=selected.some(site=>plots.some((plot,i)=>{
         if(!plot||!site.plots[i])return false;
         if(plotsCollide(plot,site.plots[i]))return true;
-        return !priority&&!site.priority
-          &&Math.hypot(points[i].x-site.points[i].x,points[i].y-site.points[i].y)<individualSpacing;
+        const spacing=priority&&site.priority?prioritySpacing:regionalSpacing;
+        return Math.hypot(points[i].x-site.points[i].x,points[i].y-site.points[i].y)<spacing;
       }));
       if(!overlaps){
         selected.push({plots,reports,points,priority});
