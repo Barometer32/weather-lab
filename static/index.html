@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Weather Lab</title>
-  <meta name="description" content="Hourly airport plots, cloud maps, MPX radar, GOES satellite imagery, and the NWS Hopkins forecast.">
+  <meta name="description" content="Hourly METAR averages, cloud maps, MPX radar, GOES satellite imagery, and the NWS Hopkins forecast.">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/vendor/leaflet.css">
   <link rel="stylesheet" href="/static/style.css?v=current-metar-v2">
@@ -17,7 +17,8 @@
   <script defer src="/static/map-fullscreen.js?v=individual-plots-v2"></script>
   <script defer src="/static/default-views.js?v=individual-plots-v2"></script>
   <script defer src="/static/metar-model.js?v=airport-barb-tips-v1"></script>
-  <script defer src="/static/metar-views.js?v=city-plots-v3"></script>
+  <script defer src="/static/metar-grid-averages.js?v=40-mile-v1"></script>
+  <script defer src="/static/metar-views.js?v=40-mile-v1"></script>
   <script defer src="/static/air-quality-views.js?v=airq-source-hours-v3"></script>
   <script defer src="/static/radar-roads.js?v=primary-roads-option-v1"></script>
   <script defer src="/static/viewport-fit.js?v=viewport-v1"></script>
@@ -54,9 +55,9 @@
 </section>
 
 <section id="metar" role="tabpanel" aria-labelledby="tab-metar" hidden>
-  <div class="section-heading"><div><p class="eyebrow">UPPER MIDWEST · HOURLY METARS · WIND MPH</p><h1>METAR</h1></div><div class="metar-view-controls"><span class="sun-angle-readout" title="Current apparent solar elevation in Hopkins, MN"><span class="sun-angle-label">Sun angle</span> <strong id="metar-plots-sun-angle">—</strong></span><button class="secondary" id="refresh-metar-plots">Refresh</button></div></div>
+  <div class="section-heading"><div><p class="eyebrow">40-MILE GRID · HOURLY THREE-AIRPORT AVERAGES · WIND MPH</p><h1>METAR</h1></div><div class="metar-view-controls"><span class="sun-angle-readout" title="Current apparent solar elevation in Hopkins, MN"><span class="sun-angle-label">Sun angle</span> <strong id="metar-plots-sun-angle">—</strong></span><button class="secondary" id="refresh-metar-plots">Refresh</button></div></div>
   <div id="metar-plots-surface" class="cloud-map-surface map-viewer">
-    <div class="map-area"><div id="metar-plots-map" data-station-model="combined-v1" aria-label="Twin Cities average and individual airport plots with temperature, dewpoint and wind in mph"></div></div>
+    <div class="map-area"><div id="metar-plots-map" data-station-model="combined-v1" aria-label="Staggered 40-mile grid of three-airport averages with temperature, dew point and wind in mph"></div></div>
     <div class="radar-controls viewer-controls">
       <span class="viewer-frame-time" id="metar-plots-time" aria-live="polite">Loading hourly METARs…</span>
       <div class="timeline-control"><label class="sr-only" for="metar-plots-timeline">METAR history</label><input id="metar-plots-timeline" class="scan-timeline" type="range" min="0" max="0" step="1" value="0" aria-label="METAR timeline: current hour plus previous 3 hours" disabled></div>
