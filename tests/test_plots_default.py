@@ -11,7 +11,7 @@ def test_current_default_passes_release_layout_check():
     with patch.object(verify, 'read', return_value=html):
         verify.check_layout('local')
     assert 'id="tab-current" aria-selected="true"' in html
-    assert 'aria-controls="metar" tabindex="-1">METAR</button>' in html
+    assert 'id="tab-metar"' not in html and 'id="tab-cont"' not in html
     assert 'id="tab-exp"' not in html
     assert 'id="tab-clouds"' in html and 'id="tab-observations"' not in html
     assert 'id="tab-nws"' not in html and 'id="tab-expmetar"' not in html
@@ -58,7 +58,9 @@ def test_current_uses_only_complete_three_station_routine_averages():
 def test_retired_routes_do_not_read_storage_or_download_anything():
     with patch('app.get_store') as store, patch('app.download') as source:
         client = app.app.test_client()
-        assert client.get('/static/exp-plots.js').status_code == 404
+        for path in ('/static/exp-plots.js', '/static/contour-view.js', '/static/contour-model.js',
+                     '/static/contour-worker.js', '/static/metar-grid-averages.js', '/api/metar-usa'):
+            assert client.get(path).status_code == 404
         for path in ['/api/observations', '/static/observations.js', '/api/nws/places', '/api/nws/weather', '/static/nws-travel.js', '/api/expmetar', '/static/expmetar.js', '/api/hrmetar', '/api/hourly', '/static/hrmetar.js', '/static/lamp-hourly.js','/static/metar-plots.js','/static/avgmetar.js','/api/tempest','/static/tempest-views.js','/api/airport-observations','/static/airport-observations.js','/api/rapmet','/api/rapmetar','/static/rapmetar-views.js','/static/rapmet-views.js','/static/rapmet-stations.json','/api/conditions', '/static/conditions-views.js', '/static/conditions-model.js', '/api/rtmetar', '/api/mesonet', '/static/mesonet-views.js', '/api/observations/hourly', '/api/observations/current', '/api/observations/rtma', '/static/current-observations.js', '/static/rtma-observations.js']:
             assert client.get(path).status_code == 404
         store.assert_not_called()

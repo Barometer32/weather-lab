@@ -32,7 +32,7 @@ window.WeatherSun = (() => {
   }
   function update(){
     const value=`${elevation(new Date(Date.now()+clockOffset)).toFixed(1)}°`;
-    for(const id of ["sun-angle","metar-plots-sun-angle","current-sun-angle"]){
+    for(const id of ["sun-angle","current-sun-angle"]){
       const readout=document.getElementById(id);
       if(readout)readout.textContent=value;
     }

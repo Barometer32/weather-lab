@@ -108,7 +108,7 @@ def collect_satellite(store, now):
     return results
 
 
-def collect_metar_clouds(store, now, download=None):
+def collect_metar_clouds(store, now):
     from metar_clouds import STATION_POLICY, LOOP_KEY, collect, prepare_current_history, prepared_loop, ready_plot_frames
     previous = store.read_json("live/metar-clouds.json")
     target = weather.iso(now.replace(minute=0, second=0, microsecond=0))
@@ -133,7 +133,7 @@ def collect_metar_clouds(store, now, download=None):
                          or saved_loop.get("loopVersion") != loop["loopVersion"]):
                 store.write_json(LOOP_KEY, loop)
             return {"stations": len(previous["stations"]), "status": "already prepared for this check"}
-    data = collect(download or weather.download, now, previous)
+    data = collect(weather.download, now, previous)
     archive = ()
     if previous and "currentHistory" not in previous:
         try:
@@ -151,23 +151,6 @@ def collect_metar_clouds(store, now, download=None):
     # Incomplete collection never erases a previously usable prepared loop.
     return {"stations": len(data["stations"]), "routineReports": len(data["observationReports"]),
             "loopReady": loop is not None}
-
-
-def collect_hourly_metars(store, now):
-    from metar_clouds import SOURCE_URL
-    from national_metars import collect as collect_national
-
-    def download(url):
-        if url == SOURCE_URL:
-            return weather.cached("collector-bulk-metar", 60, lambda: weather.download(url))
-        return weather.download(url)
-
-    result = collect_metar_clouds(store, now, download)
-    try:
-        result["nationalHours"] = collect_national(store, download, now)
-    except Exception:
-        app.logger.exception("National METAR update failed; previous national reports retained")
-    return result
 
 
 def collect_air_quality(store, now):
@@ -204,7 +187,7 @@ def collect(kind):
             "satellite": collect_satellite,
             "forecast": collect_forecast,
             "air-quality": collect_air_quality,
-            "metar-clouds": collect_hourly_metars}
+            "metar-clouds": collect_metar_clouds}
     if kind not in jobs:
         return jsonify(error="Unknown collection"), 404
     lock_kind = kind

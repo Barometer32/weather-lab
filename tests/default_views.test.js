@@ -34,8 +34,8 @@ const storage=new Map();blocked=false;
 context.window.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
 storage.set('weather-metar-default-v1-avgmetar',JSON.stringify({center:[44.8,-93.3],zoom:8.25}));
 storage.set('weather-metar-default-v1-plots',JSON.stringify({center:[44.8,-93.3],zoom:10}));
-assert.equal(views.savedMetar('plots'),null,'the broader regional view gets its own saved default');
-assert.ok(views.saveMetar('plots',[44.8,-93.3],9.25));
+assert.equal(views.savedMetar('plots'),null,'the retired plot preferences are ignored');
+assert.equal(views.saveMetar('plots',[44.8,-93.3],9.25),false);
 assert.equal(views.saveMetar('avgmetar',[44.8,-93.3],8.25),false);
 assert.ok(views.saveMetar('clouds',[44.9,-93.4],10));
 assert.equal(views.saveMetar('madis',[45,-93.5],10.5),false);
@@ -47,7 +47,7 @@ assert.equal(views.satellite(),null);
 assert.equal(views.saveSatellite([450,800],3),false);
 assert.ok(views.saveSatellite([401,762],-0.4));
 vm.runInNewContext(fs.readFileSync('static/default-views.js','utf8'),context);
-assert.equal(context.window.WeatherDefaultViews.savedMetar('plots').zoom,9.25);
+
 assert.equal(context.window.WeatherDefaultViews.savedMetar('clouds').zoom,10);
 assert.equal(context.window.WeatherDefaultViews.satellite().zoom,-0.4);
 assert.deepEqual(Array.from(context.window.WeatherDefaultViews.satellite().center),[401,762]);
@@ -55,7 +55,7 @@ assert.equal(context.window.WeatherDefaultViews.radar().zoom,8);
 
 storage.set('weather-metar-default-v1-clouds','bad json');assert.equal(views.savedMetar('clouds'),null);
 context.window.localStorage={getItem(){throw Error('Blocked');},setItem(){throw Error('Blocked');}};
-assert.equal(views.savedMetar('plots'),null);assert.equal(views.saveMetar('plots',[45,-93],9),false);
+assert.equal(views.savedMetar('clouds'),null);assert.equal(views.saveMetar('clouds',[45,-93],9),false);
 
 const reservedSites=airports.map(station=>({station,f:model.combinedReservation({...station,tempF:39,dewpointF:23,wind:{speedMph:0}},{dot:true,mphBarbs:true}).bounds}));
 for(const size of [{x:320,y:400},{x:375,y:560},{x:1800,y:720}]){

@@ -46,15 +46,13 @@ def regional_station_ids(download):
 
 
 def fetch_history(download, now, *, limit=RESULT_LIMIT, pause=time.sleep, interval=0.7,
-                  workers=3, cache_dir=None, hours=13, station_ids=None,
-                  parser=metar_clouds.parse_reports, batch_size=20):
+                  workers=3, cache_dir=None, hours=13):
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
     from hashlib import sha256
     import threading
     from urllib.error import HTTPError, URLError
 
-    if station_ids is None:
-        station_ids = regional_station_ids(download)
+    station_ids = regional_station_ids(download)
     end = now.replace(minute=0, second=0, microsecond=0)
     entries, requests = {}, 0
     last_request = None
@@ -104,11 +102,11 @@ def fetch_history(download, now, *, limit=RESULT_LIMIT, pause=time.sleep, interv
                 raise ValueError("NOAA archive is capped for one airport; refusing incomplete history")
             middle = len(ids)//2
             return [ids[:middle], ids[middle:]], []
-        return [], parser(xml, end, hours=13)
+        return [], metar_clouds.parse_reports(xml, end, hours=13)
 
     # Bbox responses can thin airports without reaching the documented cap.
     # Explicit station batches recover those reports and keep queries bounded.
-    queued = [station_ids[i:i+batch_size] for i in range(0,len(station_ids),batch_size)]
+    queued = [station_ids[i:i+20] for i in range(0,len(station_ids),20)]
     pending = set()
     with ThreadPoolExecutor(max_workers=workers) as pool:
         while queued or pending:

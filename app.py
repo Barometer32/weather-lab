@@ -533,33 +533,6 @@ def station_plots_api():
         return jsonify(error="Station plots are unavailable. Please refresh shortly."), 502
 
 
-@app.get("/api/metar-usa")
-def metar_usa_api():
-    from metar_clouds import ready_plot_frames
-    from national_metars import REGIONS
-    headers = {"Cache-Control": "no-store", "Vary": "Accept-Encoding"}
-    try:
-        saved = prepared_hourly_snapshot("metar-usa")
-        history = ready_plot_frames(saved["history"]) if saved else []
-        if not history:
-            raise ValueError("National METAR history is not ready")
-        now = utcnow()
-        newest = datetime.fromisoformat(history[-1]["hour"].replace("Z", "+00:00"))
-        stale = saved.get("stale", False) or newest < now.replace(minute=0, second=0, microsecond=0)-timedelta(hours=1)
-        frames = [{"hour": frame["hour"], "stations": [
-            {key: value for key, value in row.items() if key != "receiptTime"} for row in frame["stations"]
-        ]} for frame in history]
-        response = jsonify(history=frames, regions=REGIONS, coverage="united-states",
-                           checkedAt=saved["checkedAt"], serverTime=iso(now), stale=stale)
-        response.headers.update(headers)
-        if request.accept_encodings["gzip"] > 0:
-            response.set_data(gzip.compress(response.data, compresslevel=3))
-            response.headers["Content-Encoding"] = "gzip"
-        return response
-    except (ValueError, KeyError):
-        return jsonify(error="National hourly airport reports are being prepared."), 503, headers
-
-
 @app.get("/api/metar-clouds")
 def metar_clouds_api():
     from metar_clouds import current

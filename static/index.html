@@ -3,34 +3,30 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Weather Lab</title>
-  <meta name="description" content="Hourly METAR averages, cloud maps, MPX radar, GOES satellite imagery, and the NWS Hopkins forecast.">
+  <meta name="description" content="Twin Cities hourly observations, cloud maps, MPX radar, GOES satellite imagery, and the NWS Hopkins forecast.">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/vendor/leaflet.css">
-  <link rel="stylesheet" href="/static/style.css?v=usa-v1">
+  <link rel="stylesheet" href="/static/style.css?v=current-default-v1">
   <link rel="preload" href="/api/current" as="fetch" crossorigin="anonymous">
   <link rel="preload" href="/api/station-plots?view=loop" as="fetch" crossorigin="anonymous">
-  <script defer src="/static/sun-angle.js?v=current-metar-v2"></script>
-  <script defer src="/static/prepared-data.js?v=usa-v1"></script>
+  <script defer src="/static/sun-angle.js?v=current-default-v1"></script>
+  <script defer src="/static/prepared-data.js?v=current-default-v1"></script>
   <script defer src="/static/current-hourly.js?v=hourly-average-v4"></script>
   <script defer src="/static/vendor/leaflet.js?v=1.9.4"></script>
   <script defer src="/static/native-radar.js?v=radar-products-v1"></script>
-  <script defer src="/static/map-fullscreen.js?v=cont-v1"></script>
-  <script defer src="/static/default-views.js?v=usa-v1"></script>
-  <script defer src="/static/metar-model.js?v=usa-v1"></script>
-  <script defer src="/static/metar-grid-averages.js?v=usa-v1"></script>
-  <script defer src="/static/metar-views.js?v=usa-v1"></script>
-  <script defer src="/static/contour-view.js?v=usa-v1"></script>
+  <script defer src="/static/map-fullscreen.js?v=current-default-v1"></script>
+  <script defer src="/static/default-views.js?v=current-default-v1"></script>
+  <script defer src="/static/metar-model.js?v=airport-barb-tips-v1"></script>
+  <script defer src="/static/metar-views.js?v=clouds-only-v1"></script>
   <script defer src="/static/air-quality-views.js?v=airq-source-hours-v3"></script>
   <script defer src="/static/radar-roads.js?v=primary-roads-option-v1"></script>
   <script defer src="/static/viewport-fit.js?v=viewport-v1"></script>
-  <script defer src="/static/app.js?v=cont-v1"></script>
+  <script defer src="/static/app.js?v=current-default-v1"></script>
 </head>
 <body>
 <header><div class="header-inner"><a class="brand" href="/">Weather Lab</a></div>
   <nav aria-label="Weather views" role="tablist">
     <button role="tab" id="tab-current" aria-selected="true" aria-controls="current">CURRENT</button>
-    <button role="tab" id="tab-metar" aria-selected="false" aria-controls="metar" tabindex="-1">METAR</button>
-    <button role="tab" id="tab-cont" aria-selected="false" aria-controls="cont" tabindex="-1">CONT</button>
     <button role="tab" id="tab-clouds" aria-selected="false" aria-controls="clouds" tabindex="-1">CLOUDS</button>
     <button role="tab" id="tab-radar" aria-selected="false" aria-controls="radar" tabindex="-1">RADAR</button>
     <button role="tab" id="tab-satellite" aria-selected="false" aria-controls="satellite" tabindex="-1">SATELLITE</button>
@@ -53,46 +49,6 @@
       <thead><tr><th scope="col">Time (CT)</th><th scope="col">Temp.</th><th scope="col">Dew point</th><th scope="col">Wind</th></tr></thead>
       <tbody id="current-history"></tbody>
     </table>
-  </div>
-</section>
-
-<section id="metar" role="tabpanel" aria-labelledby="tab-metar" hidden>
-  <div class="section-heading"><div><p class="eyebrow">45-MILE GRID · HOURLY THREE-AIRPORT AVERAGES · MSLP HPA</p><h1>METAR</h1></div><div class="metar-view-controls"><span class="sun-angle-readout" title="Current apparent solar elevation in Hopkins, MN"><span class="sun-angle-label">Sun angle</span> <strong id="metar-plots-sun-angle">—</strong></span><select class="region-select" id="metar-plots-region" aria-label="US map region"><option value="lower48">Lower 48</option><option value="alaska">Alaska</option><option value="hawaii">Hawaii</option></select><button class="secondary" id="refresh-metar-plots">Refresh</button></div></div>
-  <div id="metar-plots-surface" class="cloud-map-surface map-viewer">
-    <div class="map-area"><div id="metar-plots-map" data-station-model="combined-v1" aria-label="Staggered 45-mile grid of three-airport averages with temperature, dew point, wind in mph, and reported sea-level pressure in hPa"></div></div>
-    <div class="radar-controls viewer-controls">
-      <span class="viewer-frame-time" id="metar-plots-time" aria-live="polite">Loading hourly METARs…</span>
-      <div class="timeline-control"><label class="sr-only" for="metar-plots-timeline">METAR history</label><input id="metar-plots-timeline" class="scan-timeline" type="range" min="0" max="0" step="1" value="0" aria-label="METAR timeline: current hour plus previous 3 hours" disabled></div>
-      <div class="viewer-actions"><button class="secondary" id="metar-plots-set-default">Set default</button><button class="secondary" id="metar-plots-reset">Reset view</button><button id="metar-plots-fullscreen" class="secondary" aria-label="Open full-screen METAR plots">Full screen</button></div>
-    </div>
-  </div>
-  <div class="page-notes" hidden><p id="metar-plots-status" role="status"></p></div>
-</section>
-
-<section id="cont" role="tabpanel" aria-labelledby="tab-cont" hidden>
-  <div class="section-heading"><h1>Hourly contours</h1><button class="secondary" id="cont-refresh" type="button">Refresh</button></div>
-  <div class="cont-options">
-    <div class="cont-tabs" role="tablist" aria-label="Contour field">
-      <button role="tab" id="cont-temperature" aria-controls="cont-product" aria-selected="true" type="button">Temperature</button>
-      <button role="tab" id="cont-dewpoint" aria-controls="cont-product" aria-selected="false" tabindex="-1" type="button">Dew Point</button>
-      <button role="tab" id="cont-wind" aria-controls="cont-product" aria-selected="false" tabindex="-1" type="button">Wind</button>
-      <button role="tab" id="cont-pressure" aria-controls="cont-product" aria-selected="false" tabindex="-1" type="button">MSLP</button>
-    </div>
-    <select class="region-select" id="cont-region" aria-label="US map region"><option value="lower48">Lower 48</option><option value="alaska">Alaska</option><option value="hawaii">Hawaii</option></select>
-    <label class="cont-qc"><input id="cont-qc" type="checkbox" checked> Neighbor QC</label>
-    <details class="cont-method"><summary>How it works</summary><p>Contours use individual routine hourly airport reports. Nearby stations contribute more to the estimate. MSLP uses reported sea-level pressure in hPa. Blank areas lack three nearby reports surrounding the point. Neighbor QC screens isolated values when five surrounding airports agree closely.</p></details>
-  </div>
-  <p id="cont-status" role="status">Loading hourly airport reports…</p>
-  <div id="cont-product" role="tabpanel" aria-labelledby="cont-temperature">
-    <div id="cont-surface" class="cloud-map-surface map-viewer">
-      <div class="map-area"><div id="cont-map" aria-label="US hourly temperature contours"></div></div>
-      <ul id="cont-legend" aria-label="Five-unit contour bands"></ul>
-      <div class="radar-controls viewer-controls">
-        <div class="viewer-frame-time" id="cont-time">Waiting for reports</div>
-        <div class="timeline-control"><label class="sr-only" for="cont-timeline">Hourly contour history</label><input id="cont-timeline" class="scan-timeline" type="range" min="0" max="0" value="0" disabled></div>
-        <div class="viewer-actions"><button class="secondary" id="cont-reset" type="button">Reset view</button><button class="secondary" id="cont-fullscreen" type="button">Full screen</button></div>
-      </div>
-    </div>
   </div>
 </section>
 
