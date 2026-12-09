@@ -43,8 +43,11 @@ const bounds = [[44.3, -94.3], [45.6, -92.4]];
 const hours = stations => Array.from({length: 4}, (_, i) => ({
   hour: new Date(Date.UTC(2026, 11, 8, 15 + i)).toISOString(), stations,
 }));
-function at(history, station) {
-  return grid.sites(history, bounds).find(group => group.some(point => point?.station === station));
+const currentRows = history => history.map(({hour}, i) => ({
+  hour, available: true, tempF: 33.4 + i, dewpointF: 28.4 + i, wind: {speedMph: 3, direction: null},
+}));
+function at(history, station, current) {
+  return grid.sites(history, bounds, current).find(group => group.some(point => point?.station === station));
 }
 function checkWeights(plot, stations) {
   assert.equal(plot.sources.length, 3);
@@ -62,10 +65,14 @@ function checkWeights(plot, stations) {
 (async () => {
   const stations = [...metro, ...easternAirports];
   const history = hours(stations);
-  const anchor = at(history, metroId)[0];
+  const averages = currentRows(history);
+  const anchor = at(history, metroId, averages)[0];
   assert.deepEqual([anchor.lat, anchor.lon], center);
   assert.deepEqual(anchor.sources.map(item => item.id).join('/'), metroId);
-  checkWeights(anchor, stations);
+  assert.ok(anchor.sources.every(source => source.weight === 1 / 3));
+  assert.equal(anchor.tempF, averages[0].tempF);
+  assert.equal(anchor.dewpointF, averages[0].dewpointF);
+  assert.deepEqual(anchor.wind, averages[0].wind);
 
   const eastSite = at(history, 'grid-0-1')[0];
   assert.equal(eastSite.coverage, 'surrounding');
@@ -78,16 +85,16 @@ function checkWeights(plot, stations) {
   const onlyEast = [5, 90, 175].map((angle, i) => airport('E' + i, offset(east, angle, 8 + i), 50));
   assert.equal(at(hours(onlyEast), 'grid-0-1'), undefined, 'Leave a one-sided cell empty even with three nearby airports');
   const opposing = [10, 20, 212].map((angle, i) => airport('Q' + i, offset(east, angle, 8 + i), 50));
-  assert.equal(at(hours(opposing), 'grid-0-1')[0].coverage, 'opposing', 'Keep a well-spread fallback across opposing quadrants');
-  opposing[2] = airport('Q2', offset(east, 212, 65), 50);
-  assert.equal(at(hours(opposing), 'grid-0-1'), undefined, 'Distant stations cannot fill in for missing nearby coverage');
+  assert.equal(at(hours(opposing), 'grid-0-1'), undefined, 'Do not extrapolate outside the station triangle');
+  const distant = [...onlyEast, airport('Q2', offset(east, 265, 65), 50)];
+  assert.equal(at(hours(distant), 'grid-0-1'), undefined, 'Distant stations cannot fill in for missing nearby coverage');
 
   const ringStations = [30, 90, 150, 210, 270, 330].flatMap((angle, i) => {
     const cell = offset(center, angle, 40);
     return [30, 150, 270].map((bearing, j) => airport('R' + i + j, offset(cell, bearing, 7), 31 + i));
   });
   const ringHistory = hours([...metro, ...ringStations]);
-  const neighbors = Array.from(grid.sites(ringHistory, bounds).slice(0, 7), group => group[0]);
+  const neighbors = Array.from(grid.sites(ringHistory, bounds, currentRows(ringHistory)).slice(0, 7), group => group[0]);
   assert.equal(neighbors.length, 7);
   for (const neighbor of neighbors.slice(1)) {
     assert.ok(Math.abs(distance(neighbors[0], neighbor) - 40) < 1e-6);
@@ -97,7 +104,8 @@ function checkWeights(plot, stations) {
       'Adjacent staggered rows keep the same 40-mile spacing');
   }
 
-  const onMap = viewer({history: ringHistory, bounds}, {width: 1800, height: 1300, zoom: 9, center});
+  const current = {history: currentRows(ringHistory)};
+  const onMap = viewer({history: ringHistory, bounds}, {width: 1800, height: 1300, zoom: 9, center, current});
   await onMap.mode('metar');
   const ids = onMap.ids();
   assert.ok(ids.includes(metroId) && ids.includes('grid-0-1'));
@@ -106,17 +114,18 @@ function checkWeights(plot, stations) {
   for (let i = 0; i < 4; i++) {
     onMap.frame(i, 'metar');
     assert.deepEqual(onMap.ids(), ids, 'The grid stays fixed through hourly playback');
+    const popup = onMap.marker(metroId).popup;
+    assert.equal(popup.children[2].textContent, `Temperature: ${33 + i}°F`);
+    assert.equal(popup.children[4].textContent, 'Wind: CALM');
+    assert.doesNotMatch(onMap.marker(metroId).icon.html, /class="wind-barb"/);
+    assert.ok(popup.children[6].children.every(row => row.textContent.endsWith('33.3%')));
   }
-  const missing = ringHistory.map((frame, i) => i === 2 ? {...frame,
-    stations: frame.stations.map(report => report.station === 'KMIC' ? {...report, reportType: 'SPECI'} : report),
-  } : frame);
-  const incomplete = viewer({history: missing, bounds}, {width: 1800, height: 1300, zoom: 9, center});
-  await incomplete.mode('metar');
-  incomplete.frame(2, 'metar');
-  assert.equal(incomplete.marker(metroId), undefined, 'The anchor requires all three routine reports');
-  assert.ok(incomplete.marker('grid-0-1'), 'Other supported points remain visible');
-  incomplete.frame(3, 'metar');
-  assert.ok(incomplete.marker(metroId));
+  onMap.adoptCurrent({history: current.history.map((row, i) => i === 2 ? {...row, available: false} : row)});
+  onMap.frame(2, 'metar');
+  assert.equal(onMap.marker(metroId), undefined, 'A missing CURRENT hour is also missing on the anchor');
+  assert.ok(onMap.marker('grid-0-1'), 'Other supported points remain visible');
+  onMap.adoptCurrent(current);
+  assert.ok(onMap.marker(metroId), 'A completed CURRENT hour appears without another map download');
 
   const clouds = viewer({history, bounds}, {width: 1800, height: 1300, zoom: 9, center});
   await clouds.load();

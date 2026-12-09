@@ -8,7 +8,7 @@ GitHub branch: `rtmetar-default-20261111`.
 ## Current pages
 
 - **CURRENT** opens first. It shows the current hour and 12 previous hours of KMSP, KFCM, and KMIC averages in Central time. The collector saves the first complete set for each hour. If any of the three reports are still unavailable 15 minutes past the hour, the row is marked Missing. The sun angle appears beside Refresh.
-- **METAR** shows three-airport averages on a staggered 40-mile grid anchored at the KMSP, KFCM, and KMIC midpoint. Each estimate uses inverse-distance weighting. Grid points prefer a surrounding triangle of airports within 60 miles and can use opposing bearings where a full triangle is unavailable. Points with inadequate coverage are left blank. Select a plot to see the sources, distances, and weights for that hour.
+- **METAR** shows three-airport averages on a staggered 40-mile grid. The point at the center of the KMSP, KFCM, and KMIC triangle uses the same equal-weight hourly average as CURRENT. Other grid points use inverse-distance weights from three surrounding airports within 60 miles. Select a plot to see the sources, distances, and weights for that hour.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.

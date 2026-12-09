@@ -1,10 +1,15 @@
 "use strict";
 
 window.WeatherMetarGrid = (() => {
-  const metroAirports = ["KMSP", "KFCM", "KMIC"];
+  const metroLocations = [
+    {station: "KMSP", lat: 44.8852, lon: -93.2313},
+    {station: "KFCM", lat: 44.8321, lon: -93.4705},
+    {station: "KMIC", lat: 45.0623, lon: -93.3511},
+  ];
+  const metroAirports = metroLocations.map(({station}) => station);
   const metroId = metroAirports.join("/");
-  // The existing airport midpoint is the permanent origin of the grid.
-  const origin = [(44.8852 + 44.8321 + 45.0623) / 3, (-93.2313 - 93.4705 - 93.3511) / 3];
+  // The equal-weight centroid of the three airports anchors the grid.
+  const origin = ["lat", "lon"].map(key => metroLocations.reduce((sum, airport) => sum + airport[key], 0) / metroLocations.length);
   const radians = Math.PI / 180, earthMiles = 3958.76;
   const spacing = 40, rowSpacing = spacing * Math.sqrt(3) / 2, maxSourceMiles = 60;
   const maxLatitudeDifference = maxSourceMiles / earthMiles / radians;
@@ -57,14 +62,7 @@ window.WeatherMetarGrid = (() => {
     return Math.max(middle - low, high - middle, 2 * Math.PI - high + low);
   }
 
-  function oppositeQuadrants(a, b, c) {
-    const quadrant = angle => Math.floor(angle / (Math.PI / 2));
-    const [x, y, z] = [quadrant(a), quadrant(b), quadrant(c)];
-    return Math.abs(x - y) === 2 || Math.abs(x - z) === 2 || Math.abs(y - z) === 2;
-  }
-
   function chooseThree(nearby) {
-    let opposite;
     // Search in order of the farthest contributor's distance. A gap of at
     // most 180° places the point inside or on the three-airport triangle.
     for (let k = 2; k < nearby.length; k++) {
@@ -75,15 +73,12 @@ window.WeatherMetarGrid = (() => {
           const gap = widestGap(a.bearing, b.bearing, c.bearing);
           if (gap <= Math.PI + 1e-8 && (!surrounding || a.distance + b.distance < surrounding[0].distance + surrounding[1].distance)) {
             surrounding = [a, b, c];
-          } else if (!opposite && gap <= 7 * Math.PI / 6 && oppositeQuadrants(a.bearing, b.bearing, c.bearing)) {
-            opposite = [a, b, c];
           }
         }
       }
-      if (surrounding) return {sources: surrounding, coverage: "surrounding"};
+      if (surrounding) return surrounding;
     }
-    // Use broad opposing bearings when a full triangle is unavailable.
-    return opposite ? {sources: opposite, coverage: "opposing"} : null;
+    return null;
   }
 
   function speed(report) {
@@ -97,7 +92,7 @@ window.WeatherMetarGrid = (() => {
       && speed(report) >= 0;
   }
 
-  function blendedPlot(point, contributors, reports, hour, coverage) {
+  function blendedPlot(point, contributors, reports, hour) {
     // Inverse-distance weights, with a one-mile floor for near-coincident points.
     const inverses = contributors.map(source => 1 / Math.max(source.distance, 1));
     const total = inverses.reduce((sum, value) => sum + value, 0);
@@ -114,25 +109,31 @@ window.WeatherMetarGrid = (() => {
       }
     }
     const direction = Math.hypot(east, north) >= .05 ? (Math.atan2(east, north) / radians + 360) % 360 : null;
-    return {...point, time: hour, tempF, dewpointF, sources, coverage,
+    return {...point, time: hour, tempF, dewpointF, sources, coverage: "surrounding",
       wind: {speedMph, direction, variable: speedMph > 0 && direction === null}};
   }
 
-  function sites(frames, bounds = [[40, -100], [50, -85]]) {
+  function sites(frames, bounds = [[40, -100], [50, -85]], currentHistory = []) {
     const hourlyReports = frames.map(frame => new Map(frame.stations.filter(validReport)
       .map(report => [report.station, report])));
     const locations = [...new Map(hourlyReports.flatMap(reports => [...reports])).values()];
+    const currentByHour = new Map(currentHistory.filter(row => row.available).map(row => [row.hour, row]));
     return gridPoints(bounds).map(point => {
+      if (point.station === metroId) {
+        const sources = metroLocations.map(airport => ({...distanceAndBearing(point, airport), weight: 1 / 3}));
+        return frames.map(({hour}) => {
+          const average = currentByHour.get(hour);
+          return average ? {...point, time: hour, tempF: average.tempF, dewpointF: average.dewpointF,
+            wind: average.wind, sources, coverage: "metro"} : null;
+        });
+      }
       const nearby = locations.filter(station => Math.abs(station.lat - point.lat) <= maxLatitudeDifference)
         .map(station => distanceAndBearing(point, station))
         .filter(source => source.distance <= maxSourceMiles)
         .sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id));
       return hourlyReports.map((reports, i) => {
-        const selected = point.station === metroId
-          ? {sources: metroAirports.map(id => nearby.find(source => source.id === id && reports.has(id))), coverage: "metro"}
-          : chooseThree(nearby.filter(source => reports.has(source.id)));
-        if (!selected || selected.sources.some(source => !source)) return null;
-        return blendedPlot(point, selected.sources, reports, frames[i].hour, selected.coverage);
+        const selected = chooseThree(nearby.filter(source => reports.has(source.id)));
+        return selected ? blendedPlot(point, selected, reports, frames[i].hour) : null;
       });
     }).filter(group => group.some(Boolean));
   }
