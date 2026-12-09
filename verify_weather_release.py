@@ -48,7 +48,7 @@ def check_layout(base):
     assert 'rtma-observations.js' not in html
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
-    assert '/static/metar-model.js?v=airport-barb-tips-v1' in html
+    assert '/static/metar-model.js?v=usa-v1' in html
     assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "metar", "cont", "clouds", "radar", "satellite", "forecast", "air-quality"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
@@ -60,15 +60,15 @@ def check_layout(base):
     assert '/static/metar-plots.js' not in html
     assert '/static/metar-grid.js' not in html
     assert '/static/exp-plots.js' not in html
-    assert '/static/metar-grid-averages.js?v=45-mile-v1' in html
-    assert '/static/metar-views.js?v=45-mile-v2' in html
+    assert '/static/metar-grid-averages.js?v=usa-v1' in html
+    assert '/static/metar-views.js?v=usa-v1' in html
     assert '<section id="cont" role="tabpanel" aria-labelledby="tab-cont" hidden>' in html
-    assert '/static/contour-view.js?v=cont-v1' in html
-    assert all(f'id="cont-{field}"' in html for field in ("temperature", "dewpoint", "wind", "qc"))
+    assert '/static/contour-view.js?v=usa-v1' in html
+    assert all(f'id="cont-{field}"' in html for field in ("temperature", "dewpoint", "wind", "pressure", "region", "qc"))
     assert '45-MILE GRID · HOURLY THREE-AIRPORT AVERAGES' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=current-metar-v2' in html
+    assert '/static/prepared-data.js?v=usa-v1' in html
     assert '/static/sun-angle.js?v=current-metar-v2' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html and 'id="metar-plots-sun-angle"' in html
@@ -81,7 +81,7 @@ def check_layout(base):
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]
     assert '<option value="base" selected>Lowest tilt (0.5°)</option>' in radar_menu
     assert '<option value="composite">Composite</option>' in radar_menu
-    assert '/static/style.css?v=cont-v1' in html
+    assert '/static/style.css?v=usa-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
@@ -103,6 +103,17 @@ def check_hourly(base):
     for row in history:
         assert all((row[key] is not None) == row["available"] for key in ("tempF", "dewpointF", "wind"))
     print("Verified CURRENT has a recent Twin Cities average and 13 hourly slots.")
+
+    national = json.loads(read(base, "/api/metar-usa"))
+    assert national["coverage"] == "united-states" and not national["stale"]
+    assert len(national["history"]) == 4
+    assert set(national["regions"]) == {"lower48", "alaska", "hawaii"}
+    for frame in national["history"]:
+        reports = frame["stations"]
+        assert {report["region"] for report in reports} == set(national["regions"])
+        assert len(reports) > 1000 and sum(report["slpHpa"] is not None for report in reports) > 100
+    print("Verified four hours of national METARs and reported sea-level pressure.")
+
 
     data = json.loads(read(base, "/api/station-plots?view=loop"))
     assert data.get("loopVersion") == "prepared-hourly-loop-v1"

@@ -51,14 +51,19 @@ window.WeatherDefaultViews = (()=>{
     try{window.localStorage.setItem(satelliteKey,JSON.stringify(view));return true;}catch(_){return false;}
   }
   // This regional selection needs a separate default from the old metro zoom.
-  const metarKeys={plots:"weather-metar-default-v2-plots",clouds:"weather-metar-default-v1-clouds"};
+  const metarKeys={plots:"weather-metar-default-v2-plots",clouds:"weather-metar-default-v1-clouds",alaska:"weather-metar-alaska-v1",hawaii:"weather-metar-hawaii-v1"};
+  function validMetar(view,mode){
+    return valid(view)||mode!=="clouds"&&view&&Array.isArray(view.center)&&view.center.length===2
+      &&view.center.every(Number.isFinite)&&Math.abs(view.center[0])<=85
+      &&view.center[1]>=-191&&view.center[1]<=180&&Number.isFinite(view.zoom)&&view.zoom>=2&&view.zoom<=13;
+  }
   function savedMetar(mode){
     if(!Object.hasOwn(metarKeys,mode))return null;
-    try{const view=JSON.parse(window.localStorage.getItem(metarKeys[mode]));if(valid(view))return view;}catch(_){}
+    try{const view=JSON.parse(window.localStorage.getItem(metarKeys[mode]));if(validMetar(view,mode))return view;}catch(_){}
     return null;
   }
   function saveMetar(mode,center,zoom){
-    const view={center,zoom};if(!Object.hasOwn(metarKeys,mode)||!valid(view))return false;
+    const view={center,zoom};if(!Object.hasOwn(metarKeys,mode)||!validMetar(view,mode))return false;
     try{window.localStorage.setItem(metarKeys[mode],JSON.stringify(view));return true;}catch(_){return false;}
   }
   return {metar,radar,saveRadar,satellite,saveSatellite,savedMetar,saveMetar};

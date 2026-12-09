@@ -25,7 +25,7 @@ assert.equal(checked.stations, 6);
 assert.equal(checked.flagged, 1);
 assert.deepEqual(checked.legend.map(({start}) => start), [25]);
 assert.ok(raw.legend.length > 2 && raw.legend.every(({start}, i, all) => i === 0 || start === all[i - 1].start + 5));
-assert.ok(checked.pixels[(checked.width * 450 + 450) * 4 + 3] > 0);
+assert.ok(checked.pixels[(checked.width * Math.floor(checked.height / 2) + Math.floor(checked.width / 2)) * 4 + 3] > 0);
 assert.equal(checked.pixels[3], 0, "Outside the airport triangle has a transparent fill");
 
 const afterFront = ring.map((report, i) => ({...report, tempF: i < 3 ? 27 : 50}));
@@ -39,10 +39,23 @@ assert.deepEqual(dewpoint.legend.map(({start}) => start), [15]);
 const variable = station("KVAR", 45, -93.5, 28, {speedMph: 32, variable: true, direction: 90});
 const wind = build([...ring, variable], bounds, "wind", false);
 assert.ok(wind.legend.some(({start}) => start >= 15), "Variable-direction reports contribute to wind speed");
-assert.ok(wind.vectors.length && wind.vectors.every(({direction}) => Math.abs(direction - 90) < 1e-8),
+assert.ok(wind.windGrid.directions.filter(Number.isFinite).length && wind.windGrid.directions.filter(Number.isFinite).every(direction => Math.abs(direction - 90) < 1e-8),
   "West winds draw eastward arrows and variable direction cannot reverse them");
 const unknown = ring.map(report => ({...report, wind: {speedMph: 12, variable: true}}));
-assert.equal(build(unknown, bounds, "wind", true).vectors.length, 0, "Variable directions have no arrows");
+assert.equal(build(unknown, bounds, "wind", true).windGrid.directions.filter(Number.isFinite).length, 0, "Variable directions have no arrows");
 const conflicting = ring.map((report, i) => ({...report, wind: {speedMph: 12, direction: i % 2 === 0 ? 90 : 270}}));
-assert.ok(build(conflicting, bounds, "wind", true).vectors.length < wind.vectors.length, "Conflicting bearings suppress arrows");
+assert.ok(build(conflicting, bounds, "wind", true).windGrid.directions.filter(Number.isFinite).length < wind.windGrid.directions.filter(Number.isFinite).length, "Conflicting bearings suppress arrows");
 console.log("CONT interpolation passed: five-unit fills, geography mask, optional neighbor QC, and coherent downwind vectors.");
+
+const calm = build(ring.map(report => ({...report, wind: {speedMph: 0, direction: 0}})), bounds, "wind", true);
+assert.ok(calm.windGrid.values.some(value => value === 0), "Retain calm grid points");
+assert.ok(calm.windGrid.directions.every(Number.isNaN));
+const slp = build(ring.map((report, i) => ({...report, slpHpa: 1001 + i * 5})).concat(outlier), bounds, "pressure", false);
+assert.equal(slp.observations.length, 6);
+assert.ok(slp.legend.length >= 3 && slp.legend.every(({start}) => start % 5 === 0));
+let darkPixels = 0;
+const colors = new Set(slp.legend.map(x => x.color));
+for (let i = 0; i < slp.pixels.length; i += 4) {
+  if (slp.pixels[i + 3] && !colors.has(`rgb(${slp.pixels[i]},${slp.pixels[i+1]},${slp.pixels[i+2]})`)) darkPixels++;
+}
+assert.ok(darkPixels > 100, "Distinct darker boundaries divide pressure bands");

@@ -55,7 +55,23 @@ def value(text, low, high):
         return None
 
 
-def parse_reports(xml, now, hours=13):
+def regional_location(_station, lat, lon):
+    return 40 <= lat <= 50 and -100 <= lon <= -85
+
+
+def reported_slp(raw, decoded=None):
+    """Return reported sea-level pressure in hPa from an actual SLP remark."""
+    match = re.search(r"\bSLP(\d{3})(?=\s|=|$)", raw.partition(" RMK ")[2])
+    if not match:
+        return None
+    digits = int(match[1])
+    pressure = value(decoded, 850, 1100)
+    if pressure is not None and round(pressure * 10) % 1000 == digits:
+        return pressure
+    return (900 if digits >= 500 else 1000) + digits / 10
+
+
+def parse_reports(xml, now, hours=13, *, location=regional_location):
     if xml.startswith(b"\x1f\x8b"):
         with gzip.GzipFile(fileobj=BytesIO(xml)) as file:
             xml = file.read(30_000_001)
@@ -69,8 +85,8 @@ def parse_reports(xml, now, hours=13):
         station = row.findtext("station_id", "")
         if not included_station(station):
             continue
-        lat, lon = value(row.findtext("latitude"), 40, 50), value(row.findtext("longitude"), -100, -85)
-        if lat is None or lon is None:
+        lat, lon = value(row.findtext("latitude"), -90, 90), value(row.findtext("longitude"), -180, 180)
+        if lat is None or lon is None or not location(station, lat, lon):
             continue
         try:
             stamp = datetime.fromisoformat(row.findtext("observation_time", "").replace("Z", "+00:00"))
@@ -81,7 +97,8 @@ def parse_reports(xml, now, hours=13):
             continue
         if row.findtext("metar_type", "METAR") not in ("METAR", "SPECI"):
             continue
-        raw = row.findtext("raw_text", "").split(" RMK")[0]
+        full_raw = row.findtext("raw_text", "")
+        raw = full_raw.split(" RMK")[0]
         if re.search(r"\bNIL\b", raw):
             continue
         layers = []
@@ -107,7 +124,8 @@ def parse_reports(xml, now, hours=13):
         item = {"station": station, "lat": lat, "lon": lon, "time": stamp.isoformat().replace("+00:00", "Z"),
                 "reportType": "SPECI" if raw.startswith("SPECI") else row.findtext("metar_type", "METAR"),
                 "receiptTime": row.findtext("receipt_time", ""), "layers": layers,
-                "rawOb": row.findtext("raw_text", ""),
+                "rawOb": full_raw,
+                "slpHpa": reported_slp(full_raw, row.findtext("sea_level_pressure_mb")),
                 "cloudDataAvailable": bool(layers), "cloudReportAvailable": True,
                 "temp": value(row.findtext("temp_c"), -90, 60),
                 "dewp": value(row.findtext("dewpoint_c"), -100, 60),

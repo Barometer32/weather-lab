@@ -420,3 +420,12 @@ body.map-focus :is(#metar,#clouds) .eyebrow { display:none; }
   .cont-tabs button { min-height:34px; padding:5px 9px; font-size:12px; }
   .cont-method p { right:auto; left:0; width:min(245px,60vw); }
 }
+
+.region-select { min-height:36px; padding:5px 8px; color:#243d2e; background:white; border:1px solid var(--border); border-radius:6px; font-size:13px; }
+.plot-pressure { fill:#563667; }
+.cont-vector circle { stroke:#162f4b; stroke-width:1.6; fill:none; filter:drop-shadow(0 0 1px white); }
+.cont-vector text { fill:#162f4b; font:bold 13px sans-serif; paint-order:stroke fill; stroke:#fff; stroke-width:2; }
+.cont-pressure-plot { font:bold 12px/32px sans-serif; text-align:center; color:#36154f; text-shadow:0 0 2px white,0 0 4px white; }
+@media(max-width:380px) {
+  .region-select { font-size:12px; padding-inline:3px; }
+}

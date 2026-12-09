@@ -4,11 +4,11 @@
 window.WeatherPrepared = (() => {
   const cacheName="weather-prepared-metar-v1",memory=new Map(),pending=new Map(),listeners=new Map();
   const images=new Map(),radars=new Map();
-  const current="/api/current",metarLoop="/api/station-plots?view=loop";
+  const current="/api/current",metarLoop="/api/station-plots?view=loop",metarUS="/api/metar-usa";
   const radarManifest="/api/radar?site=KMPX",satelliteManifest="/api/satellite/truecolor";
-  const paths=[current,metarLoop,radarManifest,"/api/forecast",satelliteManifest,"/api/satellite/dcphase","/api/satellite/ntmicro","/api/air-quality"];
+  const paths=[current,metarLoop,metarUS,radarManifest,"/api/forecast",satelliteManifest,"/api/satellite/dcphase","/api/satellite/ntmicro","/api/air-quality"];
   const radarComposite=radarManifest+"&product=composite";
-  const maxSavedAge=url=>url===current||url===metarLoop?3600000:url.includes("forecast")?21600000:url.includes("air-quality")?10800000:900000;
+  const maxSavedAge=url=>url===current||url===metarLoop||url===metarUS?3600000:url.includes("forecast")?21600000:url.includes("air-quality")?10800000:900000;
   const freshFor=url=>url.includes("radar")?15000:30000;
   async function disk(){try{return await window.caches?.open(cacheName);}catch(_){return null;}}
   // Drop retired product manifests without disturbing other saved weather.
@@ -46,7 +46,7 @@ window.WeatherPrepared = (() => {
         const started=Date.now();
         const response=await fetch(url,{cache:"no-store"}),data=await response.json();
         if(!response.ok)throw Error(data.error||"Prepared weather data unavailable.");
-        if((url===current||url===metarLoop)&&data.serverTime)window.WeatherSun?.sync(data.serverTime,started);
+        if((url===current||url===metarLoop||url===metarUS)&&data.serverTime)window.WeatherSun?.sync(data.serverTime,started);
         const stamp=Date.now();memory.set(url,{data,stamp});remember(url,data,stamp);
         for(const callback of listeners.get(url)||[]){try{callback(data);}catch(_){}}
         return data;

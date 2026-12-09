@@ -15,14 +15,14 @@ window.WeatherMetarGrid = (() => {
   const maxLatitudeDifference = maxSourceMiles / earthMiles / radians;
   const excluded = new Set(["KSGS", "KSTP", "KANE", "KLVN", "K21D"]);
 
-  function destination(east, north) {
+  function destination(east, north, center) {
     const arc = Math.hypot(east, north) / earthMiles;
     const bearing = Math.atan2(east, north);
-    const lat = origin[0] * radians;
+    const lat = center.lat * radians;
     const nextLat = Math.asin(Math.sin(lat) * Math.cos(arc) + Math.cos(lat) * Math.sin(arc) * Math.cos(bearing));
     const deltaLon = Math.atan2(Math.sin(bearing) * Math.sin(arc) * Math.cos(lat),
       Math.cos(arc) - Math.sin(lat) * Math.sin(nextLat));
-    return {lat: nextLat / radians, lon: origin[1] + deltaLon / radians};
+    return {lat: nextLat / radians, lon: center.lon + deltaLon / radians};
   }
 
   function distanceAndBearing(point, station) {
@@ -38,7 +38,8 @@ window.WeatherMetarGrid = (() => {
 
   function gridPoints([[south, west], [north, east]]) {
     // The farthest corner bounds the search in the local distance projection.
-    const center = {lat: origin[0], lon: origin[1]};
+    const hasMetro = south <= origin[0] && origin[0] <= north && west <= origin[1] && origin[1] <= east;
+    const center = hasMetro ? {lat: origin[0], lon: origin[1]} : {lat: (south + north) / 2, lon: (west + east) / 2};
     const radius = Math.max(...[south, north].flatMap(lat => [west, east]
       .map(lon => distanceAndBearing(center, {lat, lon}).distance)));
     const rows = Math.ceil(radius / rowSpacing), columns = Math.ceil(radius / spacing);
@@ -46,8 +47,8 @@ window.WeatherMetarGrid = (() => {
     for (let row = -rows; row <= rows; row++) {
       for (let column = -columns; column <= columns; column++) {
         const x = (column + (Math.abs(row) % 2) / 2) * spacing, y = row * rowSpacing;
-        const anchor = row === 0 && column === 0;
-        const point = anchor ? center : destination(x, y);
+        const anchor = hasMetro && row === 0 && column === 0;
+        const point = anchor ? center : destination(x, y, center);
         if (point.lat >= south && point.lat <= north && point.lon >= west && point.lon <= east) {
           cells.push({...point, station: anchor ? metroId : `grid-${row}-${column}`, radius: Math.hypot(x, y)});
         }
@@ -92,6 +93,11 @@ window.WeatherMetarGrid = (() => {
       && speed(report) >= 0;
   }
 
+  function weightedSLP(sources, reports) {
+    const pressures = sources.map(({id}) => reports.get(id)?.slpHpa);
+    return pressures.every(Number.isFinite) ? sources.reduce((sum, source, i) => sum + source.weight * pressures[i], 0) : null;
+  }
+
   function blendedPlot(point, contributors, reports, hour) {
     // Inverse-distance weights, with a one-mile floor for near-coincident points.
     const inverses = contributors.map(source => 1 / Math.max(source.distance, 1));
@@ -109,25 +115,35 @@ window.WeatherMetarGrid = (() => {
       }
     }
     const direction = Math.hypot(east, north) >= .05 ? (Math.atan2(east, north) / radians + 360) % 360 : null;
-    return {...point, time: hour, tempF, dewpointF, sources, coverage: "surrounding",
+    return {...point, time: hour, tempF, dewpointF, sources, coverage: "surrounding", slpHpa: weightedSLP(sources, reports),
       wind: {speedMph, direction, variable: speedMph > 0 && direction === null}};
   }
 
   function sites(frames, bounds = [[40, -100], [50, -85]], currentHistory = []) {
     const hourlyReports = frames.map(frame => new Map(frame.stations.filter(validReport)
       .map(report => [report.station, report])));
-    const locations = [...new Map(hourlyReports.flatMap(reports => [...reports])).values()];
+    const locations = new Map();
+    for (const report of new Map(hourlyReports.flatMap(reports => [...reports])).values()) {
+      const row = Math.floor(report.lat);
+      if (!locations.has(row)) locations.set(row, []);
+      locations.get(row).push(report);
+    }
     const currentByHour = new Map(currentHistory.filter(row => row.available).map(row => [row.hour, row]));
     return gridPoints(bounds).map(point => {
       if (point.station === metroId) {
         const sources = metroLocations.map(airport => ({...distanceAndBearing(point, airport), weight: 1 / 3}));
-        return frames.map(({hour}) => {
+        return frames.map(({hour}, i) => {
           const average = currentByHour.get(hour);
           return average ? {...point, time: hour, tempF: average.tempF, dewpointF: average.dewpointF,
-            wind: average.wind, sources, coverage: "metro"} : null;
+            wind: average.wind, sources, coverage: "metro", slpHpa: weightedSLP(sources, hourlyReports[i])} : null;
         });
       }
-      const nearby = locations.filter(station => Math.abs(station.lat - point.lat) <= maxLatitudeDifference)
+      const nearLatitude = [];
+      for (let row = Math.floor(point.lat - maxLatitudeDifference); row <= Math.floor(point.lat + maxLatitudeDifference); row++) {
+        nearLatitude.push(...locations.get(row) || []);
+      }
+      const maxLongitudeDifference = maxLatitudeDifference / Math.cos((Math.abs(point.lat) + maxLatitudeDifference) * radians);
+      const nearby = nearLatitude.filter(station => Math.abs(station.lon - point.lon) <= maxLongitudeDifference)
         .map(station => distanceAndBearing(point, station))
         .filter(source => source.distance <= maxSourceMiles)
         .sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id));

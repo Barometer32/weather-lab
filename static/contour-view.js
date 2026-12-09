@@ -7,12 +7,17 @@ window.WeatherContours = (() => {
     temperature: {label: "Temperature", unit: "°F"},
     dewpoint: {label: "Dew Point", unit: "°F"},
     wind: {label: "Wind", unit: "mph"},
+    pressure: {label: "MSLP", unit: "hPa"},
   };
-  const endpoint = "/api/station-plots?view=loop";
+  const endpoint = "/api/metar-usa";
   const formatTime = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short",
   });
-  const openingView = [[43.68, -95.4], [46.85, -92.18]];
+  const region = () => get("region").value || "lower48";
+  const bounds = () => data?.regions[region()] || [[24, -125.5], [50, -66]];
+  function resetView() {
+    map?.fitBounds(bounds(), {padding: [24, 24], animate: false});
+  }
   const historySlider = get("timeline"), refreshButton = get("refresh"), status = get("status");
   const cache = new Map();
   let data, lastResponse, map, overlay, vectorLayer, worker, pending, displayed;
@@ -20,8 +25,8 @@ window.WeatherContours = (() => {
 
   function initMap() {
     if (map) return;
-    map = L.map("cont-map", {minZoom: 5, maxZoom: 11, zoomSnap: .25, attributionControl: false});
-    map.fitBounds(openingView, {padding: [24, 24], animate: false});
+    map = L.map("cont-map", {minZoom: 2, maxZoom: 11, zoomSnap: .25, attributionControl: false});
+    resetView();
     const fill = map.createPane("contourFill");
     fill.style.zIndex = "180";
     fill.style.pointerEvents = "none";
@@ -29,26 +34,51 @@ window.WeatherContours = (() => {
       L.tileLayer(`https://mesonet.agron.iastate.edu/c/tile.py/1.0.0/${layer}/{z}/{x}/{y}.png`, {opacity}).addTo(map);
     }
     vectorLayer = L.layerGroup().addTo(map);
-    map.on("moveend", drawVectors);
+    map.on("moveend", drawSymbols);
   }
 
-  function drawVectors() {
+  function addSymbol(latlng, className, html) {
+    const icon = L.divIcon({className, html, iconSize: [32, 32], iconAnchor: [16, 16]});
+    L.marker(latlng, {icon, interactive: false, keyboard: false}).addTo(vectorLayer);
+  }
+
+  function drawSymbols() {
     vectorLayer.clearLayers();
-    if (!displayed || field !== "wind") return;
-    const {x: width, y: height} = map.getSize(), occupied = new Set();
-    for (const vector of displayed.vectors) {
-      const location = [vector.lat, vector.lon], point = map.latLngToContainerPoint(location);
-      if (point.x < 18 || point.y < 18 || point.x > width - 18 || point.y > height - 18) continue;
-      const tile = `${Math.floor(point.x / 56)},${Math.floor(point.y / 56)}`;
-      if (occupied.has(tile)) continue;
-      occupied.add(tile);
-      const half = Math.min(13, 6 + vector.speed / 4);
-      const path = `M16 ${16 + half}V${16 - half}m-4 5 4-5 4 5`;
-      const icon = L.divIcon({
-        className: "cont-vector", iconSize: [32, 32], iconAnchor: [16, 16],
-        html: `<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="${path}" transform="rotate(${vector.direction} 16 16)"/></svg>`,
-      });
-      L.marker(location, {icon, interactive: false, keyboard: false}).addTo(vectorLayer);
+    if (!displayed) return;
+    const {x: width, y: height} = map.getSize();
+    if (field === "pressure") {
+      const occupied = [];
+      for (const report of displayed.observations) {
+        const location = [report.lat, report.lon], position = map.latLngToContainerPoint(location);
+        if (position.x < 16 || position.x > width - 16 || position.y < 16 || position.y > height - 16) continue;
+        if (occupied.some(other => Math.abs(other.x - position.x) < 46 && Math.abs(other.y - position.y) < 25)) continue;
+        occupied.push(position);
+        addSymbol(location, "cont-pressure-plot", `<span title="${report.id} · ${report.value.toFixed(1)} hPa">${report.value.toFixed(0)}</span>`);
+      }
+      return;
+    }
+    if (field !== "wind") return;
+    const grid = displayed.windGrid, [[south, west], [north, east]] = bounds();
+    const project = lat => Math.asinh(Math.tan(lat * Math.PI / 180));
+    const top = project(north), bottom = project(south), spacing = 56;
+    // Sample positions are exactly equally spaced on screen, including calm.
+    for (let y = spacing / 2; y < height - 12; y += spacing) {
+      for (let x = spacing / 2; x < width - 12; x += spacing) {
+        const location = map.containerPointToLatLng([x, y]), {lat, lng} = location;
+        if (lat < south || lat > north || lng < west || lng > east) continue;
+        const row = Math.round((top - project(lat)) / (top - bottom) * (grid.height - 1));
+        const col = Math.round((lng - west) / (east - west) * (grid.width - 1));
+        const i = row * grid.width + col, speed = grid.values[i], direction = grid.directions[i];
+        if (!Number.isFinite(speed)) continue;
+        let symbol;
+        if (speed <= 3) symbol = '<circle cx="16" cy="16" r="4.4"/>';
+        else if (!Number.isFinite(direction)) symbol = '<text x="16" y="20" text-anchor="middle">?</text>';
+        else {
+          const half = Math.min(13, 6 + speed / 4);
+          symbol = `<path d="M16 ${16 + half}V${16 - half}m-4 5 4-5 4 5" transform="rotate(${direction} 16 16)"/>`;
+        }
+        addSymbol(location, "cont-vector", `<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">${symbol}</svg>`);
+      }
     }
   }
 
@@ -56,7 +86,7 @@ window.WeatherContours = (() => {
     if (overlay) map.removeLayer(overlay);
     overlay = null;
     displayed = null;
-    vectorLayer.clearLayers();
+    vectorLayer?.clearLayers();
     get("legend").replaceChildren();
   }
 
@@ -69,6 +99,10 @@ window.WeatherContours = (() => {
     }
     if (!contour.legend.length) {
       status.textContent = "Too few surrounding airport reports to draw this field.";
+      if (field === "pressure") {
+        displayed = contour;
+        drawSymbols();
+      }
       return;
     }
     const canvas = document.createElement("canvas");
@@ -76,7 +110,7 @@ window.WeatherContours = (() => {
     canvas.height = contour.height;
     const context = canvas.getContext("2d");
     context.putImageData(new ImageData(contour.pixels, contour.width, contour.height), 0, 0);
-    overlay = L.imageOverlay(canvas.toDataURL(), data.bounds, {pane: "contourFill", interactive: false}).addTo(map);
+    overlay = L.imageOverlay(canvas.toDataURL(), bounds(), {pane: "contourFill", interactive: false}).addTo(map);
     const {unit} = products[field];
     get("legend").replaceChildren(...contour.legend.map(({start, color}) => {
       const item = document.createElement("li"), swatch = document.createElement("i");
@@ -86,17 +120,17 @@ window.WeatherContours = (() => {
       return item;
     }));
     displayed = contour;
-    drawVectors();
+    drawSymbols();
   }
 
   function requestContour(key, frame, qc) {
     if (pending) return;
     if (!worker) {
-      worker = new Worker("/static/contour-worker.js?v=cont-v1");
+      worker = new Worker("/static/contour-worker.js?v=usa-v1");
       worker.addEventListener("message", ({data: result}) => {
         pending = null;
         if (result.key.startsWith(revision + ":")) {
-          if (cache.size >= 12) cache.delete(cache.keys().next().value);
+          if (cache.size >= 8) cache.delete(cache.keys().next().value);
           cache.set(result.key, result.contour ?? {error: result.error});
         }
         render();
@@ -110,7 +144,7 @@ window.WeatherContours = (() => {
       });
     }
     pending = key;
-    worker.postMessage({key, stations: frame.stations, bounds: data.bounds, field, qc});
+    worker.postMessage({key, stations: frame.stations.filter(report => report.region === region()), bounds: bounds(), field, qc});
   }
 
   function render() {
@@ -125,9 +159,9 @@ window.WeatherContours = (() => {
     get("time").textContent = time;
     historySlider.setAttribute("aria-valuetext", time);
     get("map").setAttribute("aria-label", `${products[field].label} contours for ${time}, in ${products[field].unit}`);
-    const key = `${revision}:${index}:${field}:${qc}`, contour = cache.get(key);
+    const key = `${revision}:${index}:${field}:${qc}:${region()}`, contour = cache.get(key);
     if (contour) {
-      status.textContent = `${contour.stations ?? 0} airports${qc ? ` · ${contour.flagged ?? 0} flagged by neighbor check` : ""}${field === "wind" ? " · Arrows point downwind" : ""}${data.stale || data._savedCopy ? " · Saved reports" : ""}`;
+      status.textContent = `${contour.stations ?? 0} airports${qc ? ` · ${contour.flagged ?? 0} flagged by neighbor check` : ""}${field === "wind" ? " · Downwind arrows · ○ Calm · ? Uncertain direction" : field === "pressure" ? " · Plots show reported SLP in hPa" : ""}${data.stale || data._savedCopy ? " · Saved reports" : ""}`;
       show(contour);
       return;
     }
@@ -142,17 +176,19 @@ window.WeatherContours = (() => {
   }
 
   function adopt(next) {
-    if (lastResponse === next || !Array.isArray(next?.history) || !next.bounds) return;
+    if (lastResponse === next || !Array.isArray(next?.history) || !next.regions) return;
     const history = window.WeatherMetars.readyWindow(next.history);
     if (!history || data && history.at(-1).hour < data.history.at(-1).hour) return;
     if (next._savedCopy && data && !data._savedCopy && next.checkedAt <= data.checkedAt) return;
     if (data && next.checkedAt === data.checkedAt && next._savedCopy === data._savedCopy && next.stale === data.stale) return;
+    const first = !data;
     const selectedHour = data?.history[index]?.hour;
     index = followLatest ? history.length - 1 : Math.max(0, history.findIndex(frame => frame.hour === selectedHour));
     data = {...next, history};
     lastResponse = next;
     revision++;
     cache.clear();
+    if (first) resetView();
     render();
   }
 
@@ -196,7 +232,8 @@ window.WeatherContours = (() => {
   }
 
   get("qc").addEventListener("change", render);
-  get("reset").addEventListener("click", () => map?.fitBounds(openingView, {padding: [24, 24], animate: false}));
+  get("reset").addEventListener("click", resetView);
+  get("region").addEventListener("change", () => { clearMap(); resetView(); render(); });
   refreshButton.addEventListener("click", () => refresh(true));
   historySlider.addEventListener("input", () => {
     index = Number(historySlider.value);
