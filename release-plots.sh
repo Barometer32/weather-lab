@@ -2,7 +2,7 @@
 # Update the existing Weather Lab services without retaining rollback copies.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-project=weather-lab-261105-184200-1a9b
+project=${WEATHER_LAB_PROJECT:-weather-lab-rebuild-261208}
 region=us-central1
 site=https://weather-lab.cloud.run
 run=(--project="$project" --region="$region")
@@ -57,10 +57,10 @@ data_bucket="$(gcloud run services describe weather-collector "${run[@]}" --form
   python3 -c 'import json,sys; env=json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env",[]); print(next(e["value"] for e in env if e["name"]=="WEATHER_DATA_BUCKET"))')"
 [[ "$data_bucket" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || { echo 'Could not verify the Weather Lab data bucket.' >&2; exit 1; }
 prepared_objects="$(gcloud storage ls "gs://$data_bucket/live/" --project="$project")"
-for snapshot in hourly-lamp-v2.json hourly-lamp-v3.json nbm.json nbm-text.json nbm-text-blend-v1.json nbm-grid-hourly.json nbm-grid-outlook.json nbm-grid-progress.json; do
+for snapshot in hourly-lamp-v2.json hourly-lamp-v3.json lamp-station-average-v1.json nbm.json nbm-text.json nbm-text-blend-v1.json nbm-grid-hourly.json nbm-grid-outlook.json nbm-grid-progress.json; do
   object="gs://$data_bucket/live/$snapshot"
   if grep -Fxq -- "$object" <<< "$prepared_objects"; then
     gcloud storage rm "$object" --project="$project"
   fi
 done
-printf 'Weather Lab is live at %s. METAR PLOTS opens first.\n' "$site"
+printf 'Weather Lab is live at %s. CURRENT opens first.\n' "$site"

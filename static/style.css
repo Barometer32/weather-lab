@@ -229,27 +229,10 @@ body.map-expanded { overflow:hidden; overscroll-behavior:none; }
 #current-status:empty { display:none; }
 .current-history :is(th,td) { padding:9px 14px; }
 .current-history tbody tr:first-child td { font-weight:700; }
-#lamp { width:min(100%, 55rem); margin-inline:auto; }
-#lamp .section-heading h1 { font-size:18px; font-weight:500; }
-#lamp-cycle { font-size:13px; }
-#lamp-status { margin:0 0 8px; }
-#lamp-table { min-height:0; overflow:auto; }
-.lamp-table table { border-collapse:separate; border-spacing:0; }
-.lamp-table :is(th,td) { padding:4px 3px; font-size:12px; line-height:1.2; }
-.lamp-table :is(td, th:not(.lamp-field)) { text-align:center; }
-.lamp-table th[scope="col"] { font-variant-numeric:tabular-nums; }
-.lamp-table .lamp-field { position:sticky; left:0; z-index:1; padding-inline:7px; background:#f4f7f5; border-right:1px solid var(--border); }
-.lamp-table tbody .lamp-field { background:white; }
-.lamp-table tbody tr:nth-child(even) .lamp-field { background:#f7f9f8; }
-.lamp-table tbody tr:nth-child(even) { background:#f7f9f8; }
-.lamp-table :is(th,td)[data-new-day] { border-left:1px solid var(--border); }
-#lamp-precip-note { margin:5px 0 0; }
-#lamp-ceiling-note { margin:2px 0 0; }
 @media(max-width:600px) {
   #current .section-heading h1 { font-size:16px; }
   .current-history th { white-space:normal; }
   .current-history :is(th,td) { padding:9px 6px; font-size:12px; }
-  #lamp .section-heading h1 { font-size:16px; }
 }
 
 /* Readable city names and compact values for the local station average. */

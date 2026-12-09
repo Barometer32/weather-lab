@@ -127,6 +127,29 @@ def test_cleanup_preserves_other_jobs_targeting_retained_products():
     assert leave == aliases
 
 
+def test_pause_stops_owned_retired_jobs_and_exact_duplicates_only():
+    retired = job('weather-live-lamp', 'lamp')
+    duplicate = job('weather-live-duplicate-forecast', 'forecast')
+    different = job('weather-live-extra-forecast', 'forecast')
+    different['schedule'] = '*/15 * * * *'
+    rows = required() + [retired, duplicate, different]
+
+    def pause(*args, **kwargs):
+        assert args[:3] == ('scheduler', 'jobs', 'pause')
+        next(row for row in rows if row['name'] == args[3])['state'] = 'PAUSED'
+
+    with patch.object(cleanup, 'service', return_value=COLLECTOR), \
+         patch.object(cleanup, 'check_hourly'), \
+         patch.object(cleanup, 'jobs', side_effect=lambda: deepcopy(rows)), \
+         patch.object(cleanup, 'gcloud', side_effect=pause) as cloud:
+        cleanup.cleanup(True, pause_obsolete=True)
+        cleanup.cleanup(True, pause_obsolete=True)
+
+    assert {call.args[3] for call in cloud.call_args_list} == {retired['name'], duplicate['name']}
+    assert cloud.call_count == 2 and different['state'] == 'ENABLED'
+    assert rows[:len(cleanup.REQUIRED)] == required()
+
+
 def test_revision_cleanup_protects_active_latest_and_scheduled_tag():
     names=['weather-lab-old','weather-lab-current','weather-lab-latest','weather-lab-used-tag']
     info={'status':{'latestReadyRevisionName':names[2],'latestCreatedRevisionName':names[2],
@@ -178,3 +201,28 @@ def test_revision_apply_stops_when_active_version_changes_before_deletion():
     with patch.object(cleanup,'jobs',return_value=required()),patch.object(cleanup,'service',return_value=COLLECTOR),patch.object(cleanup,'gcloud',side_effect=cloud):
         with pytest.raises(ValueError,match='Deployment changed'):cleanup.cleanup_revisions(True)
     assert not any(c[:3]==('run','revisions','delete') for c in calls)
+
+
+def test_untag_mode_preserves_traffic_and_rollback_revisions():
+    detached = set()
+
+    def cloud(*args, **kwargs):
+        name = args[3] if args[2] != 'list' else args[3].removeprefix('--service=')
+        active, retired = f'{name}-current', f'{name}-retired'
+        if args[2] == 'describe':
+            traffic = [{'revisionName': active, 'percent': 100}]
+            if name not in detached:
+                traffic.append({'revisionName': retired, 'tag': 'retired'})
+            return {'status': {'traffic': traffic, 'latestReadyRevisionName': active,
+                               'latestCreatedRevisionName': active}}
+        if args[2] == 'list':
+            return [{'metadata': {'name': revision}} for revision in (active, retired)]
+        assert args[2:] == ('update-traffic', name, '--region='+cleanup.REGION, '--remove-tags=retired')
+        detached.add(name)
+
+    with patch.object(cleanup, 'jobs', return_value=required()), \
+         patch.object(cleanup, 'service', return_value=COLLECTOR), \
+         patch.object(cleanup, 'gcloud', side_effect=cloud):
+        cleanup.cleanup_revisions(True, untag_only=True)
+
+    assert detached == {'weather-lab', 'weather-collector'}

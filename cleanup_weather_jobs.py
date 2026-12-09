@@ -1,11 +1,12 @@
 """Remove obsolete, verified Weather Lab schedules while preserving live tasks."""
 import argparse
 import json
+import os
 import subprocess
 from urllib.parse import urlsplit
 from verify_weather_release import check_hourly
 
-PROJECT = 'weather-lab-261105-184200-1a9b'
+PROJECT = os.environ.get('WEATHER_LAB_PROJECT', 'weather-lab-rebuild-261208')
 REGION = 'us-central1'
 PARENT = f'projects/{PROJECT}/locations/{REGION}/jobs/'
 ACCOUNT = f'weather-scheduler@{PROJECT}.iam.gserviceaccount.com'
@@ -19,7 +20,7 @@ REQUIRED = {
 # Older jobs with this name predate the weather-live-* naming convention.
 LEGACY_NAMES = {'weather-hourly'}
 RETIRED_TARGETS = {'weather-live-current': 'current-hourly', 'weather-live-hrmetar': 'hrmetar',
-                   'weather-live-rapmetar': 'rapmetar', 'weather-live-hourly': 'hourly',
+                   'weather-live-rapmetar': 'rapmetar', 'weather-live-hourly': 'hourly', 'weather-live-lamp': 'lamp',
                    'weather-live-nbm': 'nbm', 'weather-live-nbm-grid': 'nbm-grid',
                    'weather-live-nbm-text': 'nbm-text'}
 
@@ -52,7 +53,7 @@ def owned(job, collector):
             and token.get('audience') == collector)
 
 
-def plan(rows, collector):
+def plan(rows, collector, *, include_duplicates=False):
     by_name = {r['name'].removeprefix(PARENT): r for r in rows if r['name'].startswith(PARENT)}
     for name, endpoint in REQUIRED.items():
         row = by_name.get(name)
@@ -61,12 +62,17 @@ def plan(rows, collector):
         if row['httpTarget']['uri'] != collector+'/collect/'+endpoint:
             raise ValueError('Required schedule has an unexpected endpoint: '+name)
     remove, leave = [], []
-    active_urls = {collector+'/collect/'+endpoint for endpoint in REQUIRED.values()}
+    required_by_uri = {by_name[name]['httpTarget']['uri']: by_name[name] for name in REQUIRED}
     for name, row in by_name.items():
         if name in REQUIRED:
             continue
         uri = row.get('httpTarget', {}).get('uri')
-        if (uri in active_urls or
+        required_job = required_by_uri.get(uri)
+        duplicate = include_duplicates and required_job and all(
+            row.get(key) == required_job.get(key)
+            for key in ('schedule', 'timeZone', 'httpTarget', 'retryConfig', 'attemptDeadline')
+        )
+        if ((required_job and not duplicate) or
                 (name in RETIRED_TARGETS and uri != collector+'/collect/'+RETIRED_TARGETS[name])):
             leave.append(row)
             continue
@@ -85,45 +91,50 @@ def service(name):
     return row['status']['url']
 
 
-def cleanup(apply=False, only_job=None):
+def cleanup(apply=False, only_job=None, *, pause_obsolete=False):
     if only_job in REQUIRED:
         raise ValueError('Schedule is still required: '+only_job)
     collector = service('weather-collector')
     web = service('weather-lab')
     check_hourly(web)
     before = jobs()
-    remove, leave = plan(before, collector)
+    remove, leave = plan(before, collector, include_duplicates=pause_obsolete)
     if only_job is not None:
         target = PARENT + only_job
         if any(row['name'] == target for row in leave):
             raise ValueError('Cannot verify ownership of schedule: '+only_job)
         remove = [row for row in remove if row['name'] == target]
+    if pause_obsolete:
+        remove = [row for row in remove if row.get('state') == 'ENABLED']
     for name in REQUIRED:
         print('KEEP', name, flush=True)
     for row in remove:
-        print('REMOVE', row['name'].split('/')[-1], flush=True)
+        print('PAUSE' if pause_obsolete else 'REMOVE', row['name'].split('/')[-1], flush=True)
     for row in leave:
         print('KEEP (retirement not verified)', row['name'].split('/')[-1], flush=True)
     if not apply:
-        print('Preview only. Run with --apply to remove the listed obsolete jobs.')
+        print('Preview only. Run with --apply to make the listed changes.')
         return
     required_before = {r['name']: configuration(r) for r in before if r['name'].split('/')[-1] in REQUIRED}
     for row in remove:
         # Stop if any required job or candidate was edited during cleanup.
         fresh = jobs()
-        plan(fresh, collector)
+        fresh_remove, _ = plan(fresh, collector, include_duplicates=pause_obsolete)
         indexed = {r['name']: r for r in fresh}
         if any(configuration(indexed[name]) != config for name, config in required_before.items()):
             raise ValueError('Required schedule changed during cleanup; stopped')
         if row['name'] not in indexed:
             continue
-        if configuration(indexed[row['name']]) != configuration(row):
+        if indexed[row['name']] not in fresh_remove or configuration(indexed[row['name']]) != configuration(row):
             raise ValueError('Candidate changed during cleanup; stopped: '+row['name'])
-        gcloud('scheduler','jobs','delete',row['name'],'--location='+REGION,'--quiet',output=False)
+        action = 'pause' if pause_obsolete else 'delete'
+        gcloud('scheduler','jobs',action,row['name'],'--location='+REGION,'--quiet',output=False)
     remaining = jobs()
-    leftovers, _ = plan(remaining, collector)
+    leftovers, _ = plan(remaining, collector, include_duplicates=pause_obsolete)
     if only_job is not None:
         leftovers = [row for row in remaining if row['name'] == target]
+    if pause_obsolete:
+        leftovers = [row for row in leftovers if row.get('state') == 'ENABLED']
     if leftovers:
         raise ValueError('Obsolete owned jobs remain; rerun after inspecting the output')
     after = {r['name']: configuration(r) for r in remaining if r['name'].split('/')[-1] in REQUIRED}
@@ -151,7 +162,7 @@ def revision_plan(info, revisions, scheduled_uris=()):
     return active, remove, remove_tags
 
 
-def cleanup_revisions(apply=False):
+def cleanup_revisions(apply=False, *, untag_only=False):
     rows=jobs()
     plan(rows,service('weather-collector'))
     uris=[r.get('httpTarget',{}).get('uri','') for r in rows]
@@ -161,8 +172,18 @@ def cleanup_revisions(apply=False):
         active,remove,tags=revision_plan(info,revisions,uris)
         if any(not r.startswith(name+'-') for r in remove):
             raise ValueError('Unexpected revision identity; stopped')
-        print(name+': '+str(len(remove))+' obsolete deployment versions',flush=True)
+        print(name+': '+str(len(tags if untag_only else remove))+
+              (' unused revision tags' if untag_only else ' obsolete deployment versions'),flush=True)
         if not apply or not remove:
+            continue
+        if untag_only:
+            if tags:
+                gcloud('run','services','update-traffic',name,'--region='+REGION,
+                       '--remove-tags='+','.join(tags),output=False)
+                final=gcloud('run','services','describe',name,'--region='+REGION,'--format=json')
+                final_active,_,final_tags=revision_plan(final,revisions,uris)
+                if final_active!=active or set(tags).intersection(final_tags):
+                    raise ValueError('Cloud Run routing changed unexpectedly during tag cleanup: '+name)
             continue
         if tags:
             # Preserve the exact current traffic percentages; remove old tag URLs.
@@ -180,15 +201,21 @@ def cleanup_revisions(apply=False):
         final=gcloud('run','services','describe',name,'--region='+REGION,'--format=json')
         if revision_plan(final,remaining,uris)[0]!=active:
             raise ValueError('Unexpected traffic change; inspect service')
-    print('Current and latest deployment versions retained; old rollback versions removed.' if apply else 'Revision cleanup preview only.',flush=True)
+    if untag_only:
+        print('Unused revision tags removed.' if apply else 'Revision tag cleanup preview only.',flush=True)
+    else:
+        print('Current and latest deployment versions retained; old rollback versions removed.' if apply else 'Revision cleanup preview only.',flush=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--apply', action='store_true')
-    parser.add_argument('--old-revisions',action='store_true',help='Also remove unused old deployment versions')
+    revisions = parser.add_mutually_exclusive_group()
+    revisions.add_argument('--old-revisions',action='store_true',help='Also remove unused old deployment versions')
+    revisions.add_argument('--untag-unused',action='store_true',help='Detach unused revision URLs and keep rollback revisions')
+    parser.add_argument('--pause-obsolete',action='store_true',help='Pause obsolete schedules and exact duplicates')
     parser.add_argument('--only-job', help='Limit schedule cleanup to this obsolete job')
     args=parser.parse_args()
-    cleanup(args.apply, args.only_job)
-    if args.old_revisions:
-        cleanup_revisions(args.apply)
+    cleanup(args.apply, args.only_job, pause_obsolete=args.pause_obsolete)
+    if args.old_revisions or args.untag_unused:
+        cleanup_revisions(args.apply, untag_only=args.untag_unused)

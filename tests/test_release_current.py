@@ -26,7 +26,7 @@ if sys.argv[1]=='verify_weather_release.py' and '--all-products' in sys.argv and
 from pathlib import Path
 a=sys.argv[1:]
 with Path(os.environ['CALLS']).open('a') as f:f.write(json.dumps(a)+'\\n')
-project='weather-lab-261105-184200-1a9b'
+project='weather-lab-rebuild-261208'
 if a[:3]==['run','services','describe']:
  name=a[3];fmt=next(x.split('=',1)[1] for x in a if x.startswith('--format='))
  image='us-central1-docker.pkg.dev/'+project+'/weather-lab/app:old'

@@ -428,25 +428,6 @@ def current_api():
         return jsonify(error="Hourly airport reports are temporarily unavailable."), 502, headers
 
 
-@app.get("/api/lamp")
-def lamp_api():
-    from lamp_hourly import SNAPSHOT_NAME, view
-
-    headers = {"Cache-Control": "no-store"}
-    try:
-        data = prepared_snapshot(SNAPSHOT_NAME, 7200)
-        if data:
-            forecast = view(data, utcnow())
-            if forecast["rows"]:
-                return jsonify(forecast), 200, headers
-    except ValueError:
-        pass
-    except Exception:
-        app.logger.exception("Prepared LAMP forecast unavailable")
-        return jsonify(error="LAMP guidance is temporarily unavailable."), 502, headers
-    return jsonify(error="The background LAMP forecast is being prepared."), 503, headers
-
-
 @app.get("/api/forecast")
 def forecast_api():
     try:
