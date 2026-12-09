@@ -39,7 +39,9 @@ def check_layout(base):
     assert 'id="tab-observations"' not in html and '<section id="observations"' not in html
     assert 'href="/api/station-plots?view=loop" as="fetch"' in html
     assert 'href="/api/current" as="fetch"' in html
-    assert '/static/current-hourly.js?v=hourly-average-v2' in html
+    assert '/static/current-hourly.js?v=hourly-average-v3' in html
+    current = html.split('<section id="current"', 1)[1].split('</section>', 1)[0]
+    assert re.findall(r'<th scope="col">([^<]+)</th>', current) == ["Time (CT)", "Temp.", "Dew point", "Wind"]
     assert html.index('id="current-sun-angle"') < html.index('id="refresh-current"')
     assert 'id="current-temp"' not in html
     assert 'airport-observations.js' not in html
@@ -76,7 +78,7 @@ def check_layout(base):
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]
     assert '<option value="base" selected>Lowest tilt (0.5°)</option>' in radar_menu
     assert '<option value="composite">Composite</option>' in radar_menu
-    assert '/static/style.css?v=current-metar-v2' in html
+    assert '/static/style.css?v=current-wind-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))

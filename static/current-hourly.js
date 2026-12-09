@@ -34,16 +34,14 @@ window.WeatherCurrent = (() => {
       row.insertCell().append(stamp);
       if (!hour.available) {
         const missing = row.insertCell();
-        missing.colSpan = 4;
+        missing.colSpan = 3;
         missing.textContent = index === 0 && data.pending ? "Waiting for reports" : "Missing";
       } else {
         const {speedMph, direction} = hour.wind;
-        const calm = speedMph <= 3;
+        const bearing = Number.isFinite(direction) ? `${compass[Math.round(direction / 45) % compass.length]} ` : "";
         row.insertCell().textContent = temperature(hour.tempF);
         row.insertCell().textContent = temperature(hour.dewpointF);
-        row.insertCell().textContent = calm ? "CALM" : `${Math.round(speedMph)} mph`;
-        row.insertCell().textContent = !calm && Number.isFinite(direction)
-          ? compass[Math.round(direction / 45) % compass.length] : "—";
+        row.insertCell().textContent = speedMph <= 3 ? "CALM" : `${bearing}${Math.round(speedMph)} mph`;
       }
       return row;
     });

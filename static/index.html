@@ -6,12 +6,12 @@
   <meta name="description" content="Hourly METAR averages, cloud maps, MPX radar, GOES satellite imagery, and the NWS Hopkins forecast.">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/vendor/leaflet.css">
-  <link rel="stylesheet" href="/static/style.css?v=current-metar-v2">
+  <link rel="stylesheet" href="/static/style.css?v=current-wind-v1">
   <link rel="preload" href="/api/current" as="fetch" crossorigin="anonymous">
   <link rel="preload" href="/api/station-plots?view=loop" as="fetch" crossorigin="anonymous">
   <script defer src="/static/sun-angle.js?v=current-metar-v2"></script>
   <script defer src="/static/prepared-data.js?v=current-metar-v2"></script>
-  <script defer src="/static/current-hourly.js?v=hourly-average-v2"></script>
+  <script defer src="/static/current-hourly.js?v=hourly-average-v3"></script>
   <script defer src="/static/vendor/leaflet.js?v=1.9.4"></script>
   <script defer src="/static/native-radar.js?v=radar-products-v1"></script>
   <script defer src="/static/map-fullscreen.js?v=individual-plots-v2"></script>
@@ -48,7 +48,7 @@
   <p id="current-status" role="status">Loading hourly reports…</p>
   <div class="table-wrap current-history" tabindex="0" role="region" aria-label="Current hour and previous 12 hours">
     <table aria-label="Hourly Twin Cities averages">
-      <thead><tr><th scope="col">Time (CT)</th><th scope="col">Temp.</th><th scope="col">Dew point</th><th scope="col">Wind speed</th><th scope="col">Direction</th></tr></thead>
+      <thead><tr><th scope="col">Time (CT)</th><th scope="col">Temp.</th><th scope="col">Dew point</th><th scope="col">Wind</th></tr></thead>
       <tbody id="current-history"></tbody>
     </table>
   </div>

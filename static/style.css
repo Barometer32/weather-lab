@@ -223,7 +223,7 @@ body.map-expanded { overflow:hidden; overscroll-behavior:none; }
 /* Compact height numbers remain centered on the actual airport locations. */
 .cloud-ceiling-number { display:block; width:32px; text-align:center; font:600 12px/24px system-ui,sans-serif; color:#111; background:transparent; font-variant-numeric:tabular-nums; text-shadow:0 0 2px #fff,0 0 2px #fff; }
 
-#current { width:min(100%, 940px); margin-inline:auto; overflow:auto; }
+#current { width:min(100%, 560px); margin-inline:auto; overflow:auto; }
 #current .section-heading p { margin-top:4px; font-size:13px; }
 #current-status { margin:0 0 8px; color:var(--muted); font-size:14px; }
 #current-status:empty { display:none; }
