@@ -278,6 +278,11 @@ def current_hour_slots(now):
     return [target - timedelta(hours=i) for i in range(CURRENT_HOURS)]
 
 
+def latest_complete_hour(complete, target):
+    label = max((hour for hour in complete if hour <= iso(target)), default=None)
+    return datetime.fromisoformat(label.replace("Z", "+00:00")) if label else None
+
+
 def prepare_current_history(data, previous, now, archive=()):
     """Keep complete CURRENT averages independent of the changing map archive."""
     from app import hourly_snapshot, receipt_timestamp
@@ -288,6 +293,8 @@ def prepare_current_history(data, previous, now, archive=()):
     if saved is None:
         legacy = observation_reports(previous)
         seed = [*reports, *legacy, *archive]
+        # An incomplete current hour can leave the display one hour behind.
+        slots.append(slots[-1] - timedelta(hours=1))
     for hour in slots:
         label = iso(hour)
         if label in complete:
@@ -307,19 +314,24 @@ def prepare_current_history(data, previous, now, archive=()):
         if result["qa"]["allStationsUsed"]:
             complete[label] = {key: result[key] for key in ("hour", "tempF", "dewpointF", "wind")}
             complete[label]["available"] = True
-    return [complete[iso(hour)] for hour in slots if iso(hour) in complete]
+    latest = latest_complete_hour(complete, slots[0])
+    if latest is None:
+        return []
+    return [complete[iso(hour)] for hour in current_hour_slots(latest) if iso(hour) in complete]
 
 
 def current_hourly_view(data, now):
-    slots = current_hour_slots(now)
+    target = now.replace(minute=0, second=0, microsecond=0)
     prepared = "currentHistory" in data
     saved = data["currentHistory"] if prepared else prepare_current_history(data, data, now)
-    by_hour = {row["hour"]: row for row in saved}
+    by_hour = {row["hour"]: row for row in saved if row["available"]}
+    latest = latest_complete_hour(by_hour, target)
+    slots = current_hour_slots(latest) if latest is not None else []
     history = [by_hour.get(iso(hour), {"hour": iso(hour), "available": False,
                                       "tempF": None, "dewpointF": None, "wind": None}) for hour in slots]
-    cutoff = slots[0] + CURRENT_GRACE
-    pending = not history[0]["available"] and now < cutoff
-    next_check = min(now + timedelta(minutes=2), cutoff) if pending else slots[0] + timedelta(hours=1)
+    cutoff = target + CURRENT_GRACE
+    pending = latest != target and now < cutoff
+    next_check = min(now + timedelta(minutes=2), cutoff) if pending else target + timedelta(hours=1)
     return {"history": history, "pending": pending, "prepared": prepared, "stale": data.get("stale", False),
             "serverTime": iso(now), "nextCheckAt": iso(next_check)}
 

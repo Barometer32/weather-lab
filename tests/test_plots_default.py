@@ -45,12 +45,11 @@ def test_current_uses_only_complete_three_station_routine_averages():
     download.assert_not_called()
     rows = response.json["history"]
     assert len(rows) == 13
-    assert [row["hour"] for row in rows[:12]] == [frame["hour"] for frame in history]
+    assert [row["hour"] for row in rows[:11]] == [frame["hour"] for frame in history[1:]]
     assert response.json["pending"] and response.json["nextCheckAt"] == app.iso(now + timedelta(minutes=2))
-    assert rows[0] == {"hour": history[0]["hour"], "available": False,
-                       "tempF": None, "dewpointF": None, "wind": None}
-    assert rows[1]["available"] and rows[1]["tempF"] == 41 and rows[1]["dewpointF"] == 32
-    wind = rows[1]["wind"]
+    assert rows[-1]["hour"] == app.iso(hour - timedelta(hours=13))
+    assert rows[0]["available"] and rows[0]["tempF"] == 41 and rows[0]["dewpointF"] == 32
+    wind = rows[0]["wind"]
     assert wind["speedMph"] == 9.206 and wind["speedCount"] == 3
     assert wind["directionCount"] == 2 and wind["direction"] % 360 == 0
 

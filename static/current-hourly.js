@@ -27,10 +27,13 @@ window.WeatherCurrent = (() => {
     }
     schedule(data._savedCopy ? 120_000 : Math.max(delay, 1_000));
     if (data === rendered) return;
-    element("current-status").textContent = data._savedCopy
+    // Older browser snapshots can still include an incomplete leading hour.
+    const firstComplete = data.history.findIndex(hour => hour.available);
+    const history = firstComplete < 0 ? [] : data.history.slice(firstComplete);
+    element("current-status").textContent = !history.length ? "No complete hourly reports available" : data._savedCopy
       ? `Saved reports · checked ${savedTime.format(new Date(data.serverTime))} CT`
       : data.stale ? "Background updates delayed" : "";
-    const rows = data.history.map((hour, index) => {
+    const rows = history.map(hour => {
       const row = document.createElement("tr");
       const stamp = document.createElement("time");
       stamp.dateTime = hour.hour;
@@ -39,7 +42,7 @@ window.WeatherCurrent = (() => {
       if (!hour.available) {
         const missing = row.insertCell();
         missing.colSpan = 3;
-        missing.textContent = index === 0 && data.pending ? "Waiting for reports" : "Missing";
+        missing.textContent = "Missing";
       } else {
         const {speedMph, direction} = hour.wind;
         const bearing = Number.isFinite(direction) ? `${compass[Math.round(direction / 45) % compass.length]} ` : "";

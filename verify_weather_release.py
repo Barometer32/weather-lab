@@ -37,7 +37,7 @@ def check_layout(base):
     assert 'id="tab-observations"' not in html and '<section id="observations"' not in html
     assert 'href="/api/station-plots?view=loop" as="fetch"' in html
     assert 'href="/api/current" as="fetch"' in html
-    assert '/static/current-hourly.js?v=quick-return-v1' in html
+    assert '/static/current-hourly.js?v=complete-hours-v1' in html
     current = html.split('<section id="current"', 1)[1].split('</section>', 1)[0]
     assert re.findall(r'<h1>([^<]+)</h1>', current) == ["KMSP · KFCM · KMIC"]
     assert re.findall(r'<th scope="col">([^<]+)</th>', current) == ["Time (CT)", "Temp.", "Dew point", "Wind"]
@@ -94,10 +94,10 @@ def check_hourly(base):
     assert len(history) == 13 and current["prepared"] and not current.get("stale")
     hours = [datetime.fromisoformat(row["hour"].replace("Z", "+00:00")) for row in history]
     assert all((a - b).total_seconds() == 3600 for a, b in zip(hours, hours[1:]))
-    assert any(row["available"] for row in history[:2]), "No recent complete Twin Cities average"
+    assert history[0]["available"], "CURRENT must open with the latest complete Twin Cities average"
     for row in history:
         assert all((row[key] is not None) == row["available"] for key in ("tempF", "dewpointF", "wind"))
-    print("Verified CURRENT has a recent Twin Cities average and 13 hourly slots.")
+    print("Verified CURRENT has the latest complete Twin Cities average and 13 hourly slots.")
 
     data = json.loads(read(base, "/api/station-plots?view=loop"))
     assert data.get("loopVersion") == "prepared-hourly-loop-v1"
