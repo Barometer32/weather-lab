@@ -268,5 +268,5 @@ window.WeatherMetars = (() => {
   window.WeatherPrepared.subscribe(currentEndpoint,adoptCurrent);
   setInterval(()=>{if(!document.hidden)load();},30000);
   window.addEventListener("weather-layout-resize",()=>activeView?.resize());
-  return {select(id){activeView=views.get(id);activeView?.select();},refresh(){activeView?.render();load();}};
+  return {readyWindow,select(id){activeView=views.get(id);activeView?.select();},refresh(){activeView?.render();load();}};
 })();

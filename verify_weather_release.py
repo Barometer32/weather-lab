@@ -49,7 +49,7 @@ def check_layout(base):
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
     assert '/static/metar-model.js?v=airport-barb-tips-v1' in html
-    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "metar", "clouds", "radar", "satellite", "forecast", "air-quality"]
+    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "metar", "cont", "clouds", "radar", "satellite", "forecast", "air-quality"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
     assert 'rapmet' not in html.lower()
@@ -61,7 +61,10 @@ def check_layout(base):
     assert '/static/metar-grid.js' not in html
     assert '/static/exp-plots.js' not in html
     assert '/static/metar-grid-averages.js?v=45-mile-v1' in html
-    assert '/static/metar-views.js?v=45-mile-v1' in html
+    assert '/static/metar-views.js?v=45-mile-v2' in html
+    assert '<section id="cont" role="tabpanel" aria-labelledby="tab-cont" hidden>' in html
+    assert '/static/contour-view.js?v=cont-v1' in html
+    assert all(f'id="cont-{field}"' in html for field in ("temperature", "dewpoint", "wind", "qc"))
     assert '45-MILE GRID · HOURLY THREE-AIRPORT AVERAGES' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
@@ -72,13 +75,13 @@ def check_layout(base):
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "dcphase", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=current-metar-v1' in html
+    assert '/static/app.js?v=cont-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     radar_menu = html.split('id="radar-product"', 1)[1].split("</select>", 1)[0]
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]
     assert '<option value="base" selected>Lowest tilt (0.5°)</option>' in radar_menu
     assert '<option value="composite">Composite</option>' in radar_menu
-    assert '/static/style.css?v=current-wind-v1' in html
+    assert '/static/style.css?v=cont-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
