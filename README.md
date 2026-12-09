@@ -12,6 +12,7 @@ GitHub branch: `rtmetar-default-20261111`.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color and also offers NT Microphysics. The last 24 available source images are retained.
 - **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets.
+- **LAMP** shows the equal KMSP, KFCM, and KMIC blend from the NWS hourly bulletin. Each of the 23 upcoming hours uses the next clock hour's P01 for the chance of measurable precipitation during that interval.
 - **AIR Q** uses prepared Minnesota maps from EPA AirNow’s latest and 24-hour combined AQI contour layers. Each source hour appears after its image loads.
 
 ## Background updates
@@ -23,7 +24,7 @@ GitHub branch: `rtmetar-default-20261111`.
 | weather-live-metar-clouds | /collect/metar-clouds |
 | weather-live-radar | /collect/radar-KMPX |
 | weather-live-satellite | /collect/satellite |
-| weather-live-forecast | /collect/forecast |
+| weather-live-forecast | /collect/forecast (NWS text and LAMP) |
 | weather-live-air-quality | /collect/air-quality |
 
 Airport reports for CURRENT and CLOUDS are checked every two minutes. Forecast checks every five minutes. Page views read saved objects without triggering collection.

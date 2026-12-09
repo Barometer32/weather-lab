@@ -8,7 +8,7 @@ window.WeatherPrepared = (() => {
   const radarManifest="/api/radar?site=KMPX",satelliteManifest="/api/satellite/truecolor";
   const radarComposite=radarManifest+"&product=composite";
   const airQuality="/api/air-quality";
-  const paths=[current,metarLoop,radarManifest,"/api/forecast",satelliteManifest,airQuality,radarComposite,"/api/satellite/ntmicro"];
+  const paths=[current,metarLoop,radarManifest,"/api/forecast","/api/lamp",satelliteManifest,airQuality,radarComposite,"/api/satellite/ntmicro"];
   const defaultImagery=[radarManifest,satelliteManifest,airQuality];
   const hour=3600000;
   const maxSavedAge=url=>url===current||url===metarLoop?12*hour:6*hour;

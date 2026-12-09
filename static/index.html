@@ -6,11 +6,11 @@
   <meta name="description" content="Twin Cities hourly observations, cloud maps, MPX radar, GOES satellite imagery, and the NWS Hopkins forecast.">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/vendor/leaflet.css">
-  <link rel="stylesheet" href="/static/style.css?v=current-heading-v1">
+  <link rel="stylesheet" href="/static/style.css?v=lamp-v1">
   <link rel="preload" href="/api/current" as="fetch" crossorigin="anonymous">
   <link rel="preload" href="/api/station-plots?view=loop" as="fetch" crossorigin="anonymous">
   <script defer src="/static/sun-angle.js?v=current-default-v1"></script>
-  <script defer src="/static/prepared-data.js?v=satellite-two-views-v1"></script>
+  <script defer src="/static/prepared-data.js?v=lamp-v1"></script>
   <script defer src="/static/current-hourly.js?v=quick-return-v1"></script>
   <script defer src="/static/vendor/leaflet.js?v=1.9.4"></script>
   <script defer src="/static/native-radar.js?v=radar-products-v1"></script>
@@ -21,7 +21,8 @@
   <script defer src="/static/air-quality-views.js?v=airq-source-hours-v3"></script>
   <script defer src="/static/radar-roads.js?v=primary-roads-option-v1"></script>
   <script defer src="/static/viewport-fit.js?v=viewport-v1"></script>
-  <script defer src="/static/app.js?v=satellite-two-views-v1"></script>
+  <script defer src="/static/lamp-hourly.js?v=lamp-v1"></script>
+  <script defer src="/static/app.js?v=lamp-v1"></script>
 </head>
 <body>
 <header><div class="header-inner"><a class="brand" href="/">Weather Lab</a></div>
@@ -31,6 +32,7 @@
     <button role="tab" id="tab-radar" aria-selected="false" aria-controls="radar" tabindex="-1">RADAR</button>
     <button role="tab" id="tab-satellite" aria-selected="false" aria-controls="satellite" tabindex="-1">SATELLITE</button>
     <button role="tab" id="tab-forecast" aria-selected="false" aria-controls="forecast" tabindex="-1">FORECAST</button>
+    <button role="tab" id="tab-lamp" aria-selected="false" aria-controls="lamp" tabindex="-1">LAMP</button>
     <button role="tab" id="tab-air-quality" aria-selected="false" aria-controls="air-quality" tabindex="-1">AIR Q</button>
   </nav>
 </header>
@@ -115,13 +117,28 @@
     </div>
   </div>
   <div class="page-notes" hidden>
-  <p id="satellite-status" class="small-note" role="status">All three satellite products are prepared in the background every five minutes.</p>
+  <p id="satellite-status" class="small-note" role="status">Both satellite products are prepared in the background.</p>
   <p class="small-note">Pinch or use +/− to zoom; drag to pan. Phones start with a larger central view; zoom out to see the full sector. Satellite imagery keeps its original colors, with a white viewer and controls. True Color requires daylight. NT Microphysics is a nighttime product.</p>
   <p class="source">Satellite: NOAA GOES-East imagery via <a id="satellite-source" href="https://weather.cod.edu/satrad/?parms=local-S_Minnesota-truecolor-48-0-100-1&amp;checked=counties-map" target="_blank" rel="noopener">College of DuPage NEXLAB</a>.</p>
   </div>
 </section>
 
 
+
+<section id="lamp" role="tabpanel" aria-labelledby="tab-lamp" hidden>
+  <div class="section-heading">
+    <div><h1>KMSP · KFCM · KMIC</h1><p id="lamp-cycle">Loading the latest NWS LAMP run…</p></div>
+    <button class="secondary" id="refresh-lamp">Refresh</button>
+  </div>
+  <p id="lamp-status" class="notice" role="status" hidden></p>
+  <div class="table-wrap lamp-table" id="lamp-table" tabindex="0" role="region" aria-label="Hourly LAMP forecast" hidden>
+    <table aria-label="Three-airport hourly LAMP averages" aria-describedby="lamp-precip-note">
+      <thead id="lamp-hours"></thead>
+      <tbody id="lamp-fields"></tbody>
+    </table>
+  </div>
+  <p class="small-note" id="lamp-precip-note">Precipitation chance applies to the hour starting at the time shown.</p>
+</section>
 
 <section id="air-quality" role="tabpanel" aria-labelledby="tab-air-quality" hidden>
   <div class="section-heading"><div><p class="eyebrow">MINNESOTA POLLUTION CONTROL AGENCY</p><h1>Air quality</h1></div><button class="secondary" id="refresh-air-quality">Refresh map</button></div>

@@ -175,6 +175,34 @@ def collect_forecast(store, now):
     return {"periods": len(data["periods"]), "feed": data.get("forecastFeed")}
 
 
+def collect_lamp_forecast(store, now):
+    from lamp_hourly import SNAPSHOT_KEY, fetch_forecast, iso, latest_cycle
+
+    cycle = latest_cycle(now)
+    previous = store.read_json(SNAPSHOT_KEY)
+    if previous and previous["cycle"] >= iso(cycle):
+        return {"cycle": previous["cycle"]}
+
+    data = fetch_forecast(weather.download, cycle, now)
+    latest = store.read_json(SNAPSHOT_KEY)
+    if not latest or latest["cycle"] < data["cycle"]:
+        store.write_json(SNAPSHOT_KEY, data)
+    return {"cycle": max(data["cycle"], latest["cycle"]) if latest else data["cycle"]}
+
+
+def collect_forecasts(store, now):
+    # Reuse the scheduled forecast trigger. A delayed LAMP bulletin must not
+    # prevent the independent NWS text forecast from being published.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        lamp = pool.submit(collect_lamp_forecast, store, now)
+        forecast = collect_forecast(store, now)
+        try:
+            forecast["lamp"] = lamp.result()
+        except Exception:
+            app.logger.exception("LAMP collection delayed; previous guidance retained")
+            forecast["lamp"] = {"error": "LAMP guidance is temporarily unavailable"}
+    return forecast
+
 
 @app.get("/healthz")
 def health():
@@ -185,7 +213,7 @@ def health():
 def collect(kind):
     jobs = {"radar-KMPX": lambda store, now: collect_radar_site(store, now, "KMPX"),
             "satellite": collect_satellite,
-            "forecast": collect_forecast,
+            "forecast": collect_forecasts,
             "air-quality": collect_air_quality,
             "metar-clouds": collect_metar_clouds}
     if kind not in jobs:

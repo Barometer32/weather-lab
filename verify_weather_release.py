@@ -1,6 +1,6 @@
 """Verify prepared weather products and the Upper Midwest maps."""
 import argparse
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import re
 import time
@@ -48,7 +48,7 @@ def check_layout(base):
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
     assert '/static/metar-model.js?v=airport-barb-tips-v1' in html
-    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "clouds", "radar", "satellite", "forecast", "air-quality"]
+    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "clouds", "radar", "satellite", "forecast", "lamp", "air-quality"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
     assert 'rapmet' not in html.lower()
@@ -63,26 +63,29 @@ def check_layout(base):
     assert '/static/metar-views.js?v=clouds-only-v1' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=satellite-two-views-v1' in html
+    assert '/static/prepared-data.js?v=lamp-v1' in html
     assert '/static/sun-angle.js?v=current-default-v1' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=satellite-two-views-v1' in html
+    assert '/static/app.js?v=lamp-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     radar_menu = html.split('id="radar-product"', 1)[1].split("</select>", 1)[0]
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]
     assert '<option value="base" selected>Lowest tilt (0.5°)</option>' in radar_menu
     assert '<option value="composite">Composite</option>' in radar_menu
-    assert '/static/style.css?v=current-heading-v1' in html
+    assert '/static/style.css?v=lamp-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
     assert 'id="tab-expmetar"' not in html
     assert 'id="tab-nws"' not in html and 'id="tab-nbm"' not in html
-    assert "nws-travel.js" not in html and "lamp-hourly.js" not in html
+    assert "nws-travel.js" not in html
+    assert '/static/lamp-hourly.js?v=lamp-v1' in html
+    lamp = html.split('<section id="lamp"', 1)[1].split('</section>', 1)[0]
+    assert '<thead id="lamp-hours"></thead>' in lamp and '<tbody id="lamp-fields"></tbody>' in lamp
     assert 'id="forecast-hourly"' not in html and 'forecast-switch' not in html
     assert 'tempest' not in html.lower()
     print("Verified CURRENT opens first and radar offers Lowest tilt (0.5°) and Composite.")
@@ -121,7 +124,7 @@ def check_hourly(base):
 def check_removed(base):
     for path in ("/api/metar-usa", "/static/contour-model.js", "/static/contour-view.js", "/static/contour-worker.js", "/static/metar-grid-averages.js",
                  "/api/observations", "/static/observations.js", "/static/metar-plots.js", "/static/avgmetar.js", "/api/tempest", "/static/tempest-views.js", "/api/airport-observations", "/static/airport-observations.js", "/api/rapmet", "/static/rapmet-views.js", "/static/rapmet-stations.json", "/api/satellite/02", "/api/prepared/satellite/02/20261114230000.jpg", "/api/conditions", "/static/conditions-model.js", "/static/conditions-views.js", "/api/rtmetar", "/api/mesonet", "/static/mesonet-views.js", "/api/observations/current", "/api/observations/rtma", "/static/current-observations.js", "/static/rtma-observations.js",
-                 "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/lamp-hourly.js", "/static/hrmetar.js", "/api/expmetar", "/static/expmetar.js",
+                 "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/hrmetar.js", "/api/expmetar", "/static/expmetar.js",
                  "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js",
                  "/api/nbm", "/static/nbm.js", "/static/nbm-text.js", "/static/nbm-grid.js", "/static/metar-grid.js",
                  "/api/satellite/dcphase", "/api/prepared/satellite/dcphase/20261209181100.jpg"):
@@ -132,6 +135,22 @@ def check_removed(base):
         else:
             raise AssertionError(f"Retired endpoint still exists: {path}")
     print("Verified retired pages and endpoints, including NBM, are removed.")
+
+
+def check_lamp(base):
+    data = json.loads(read(base, "/api/lamp"))
+    rows = data["rows"]
+    assert data["stations"] == ["KMSP", "KFCM", "KMIC"] and not data["stale"]
+    assert len(rows) == 23, "Waiting for a complete 23-hour LAMP run"
+    hour = timedelta(hours=1)
+    cycle = datetime.fromisoformat(data["cycle"].replace("Z", "+00:00"))
+    first = cycle.replace(minute=0) + 2 * hour
+    for offset, row in enumerate(rows):
+        start = datetime.fromisoformat(row["time"].replace("Z", "+00:00"))
+        end = datetime.fromisoformat(row["endTime"].replace("Z", "+00:00"))
+        assert start == first + offset * hour and end == start + hour
+    assert any(row["precipChance"] is not None for row in rows), "LAMP precipitation guidance is missing"
+    print(f"Verified LAMP: 23 start-hour rows from the {data['cycle']} run.")
 
 
 def check_products(base, radar_only=False):
@@ -185,3 +204,4 @@ if __name__ == "__main__":
         check_removed(args.url)
         if args.all_products:
             check_products(args.url)
+            check_lamp(args.url)
