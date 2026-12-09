@@ -10,7 +10,7 @@ GitHub branch: `rtmetar-default-20261111`.
 - **CURRENT** opens first. It shows the current hour and 12 previous hours of KMSP, KFCM, and KMIC averages in Central time. The collector saves the first complete set for each hour. If any of the three reports are still unavailable 15 minutes past the hour, the row is marked Missing. The sun angle appears beside Refresh.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
-- **SATELLITE** defaults to True Color, with Day Cloud Phase and NT Microphysics. The last 24 available source images are retained.
+- **SATELLITE** defaults to True Color and also offers NT Microphysics. The last 24 available source images are retained.
 - **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets.
 - **AIR Q** uses prepared Minnesota maps from EPA AirNow’s latest and 24-hour combined AQI contour layers. Each source hour appears after its image loads.
 

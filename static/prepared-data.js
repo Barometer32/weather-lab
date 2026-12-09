@@ -8,7 +8,7 @@ window.WeatherPrepared = (() => {
   const radarManifest="/api/radar?site=KMPX",satelliteManifest="/api/satellite/truecolor";
   const radarComposite=radarManifest+"&product=composite";
   const airQuality="/api/air-quality";
-  const paths=[current,metarLoop,radarManifest,"/api/forecast",satelliteManifest,airQuality,radarComposite,"/api/satellite/dcphase","/api/satellite/ntmicro"];
+  const paths=[current,metarLoop,radarManifest,"/api/forecast",satelliteManifest,airQuality,radarComposite,"/api/satellite/ntmicro"];
   const defaultImagery=[radarManifest,satelliteManifest,airQuality];
   const hour=3600000;
   const maxSavedAge=url=>url===current||url===metarLoop?12*hour:6*hour;
@@ -20,6 +20,7 @@ window.WeatherPrepared = (() => {
     cache.delete("/api/conditions",{ignoreSearch:true}),
     cache.delete("/api/satellite/13"),
     cache.delete("/api/satellite/02",{ignoreSearch:true}),
+    cache.delete("/api/satellite/dcphase",{ignoreSearch:true}),
     cache.delete("/api/mesonet",{ignoreSearch:true}),
     cache.delete("/api/rtmetar",{ignoreSearch:true}),
     cache.delete("/api/rapmet",{ignoreSearch:true}),

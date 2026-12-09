@@ -24,28 +24,34 @@ def test_true_color_source_keeps_latest_24_and_ignores_visible_red_images():
     assert 'Requires sunlight' in data['description']
 
 
-def test_default_true_color_reads_prepared_data_and_retires_visible_red():
+def test_satellite_reads_prepared_data_for_only_the_supported_products():
     store = MemoryStore()
-    saved = parse_loop(BASE+'/truecolor/S_Minnesota.truecolor.20261111.194100.jpg', 'truecolor', NOW)
-    saved['products'].append({'id':'02','label':'Visible (red)'})
-    key = 'satellite/truecolor/20261111194100.jpg'
-    red_key = 'satellite/02/20261111194100.jpg'
-    saved['frames'][0]['url'] = '/api/prepared/' + key
-    saved.update(checkedAt=NOW.isoformat(), defaultProduct='02')
-    store.write_json('live/satellite-truecolor.json', saved)
-    store.write(key, b'prepared satellite frame', 'image/jpeg')
-    store.write(red_key, b'old visible red frame', 'image/jpeg')
+    retained = ['truecolor', 'ntmicro']
+    retired = {'02': 'Visible (red)', 'dcphase': 'Day Cloud Phase'}
+    for product in retained:
+        saved = parse_loop(f'{BASE}/{product}/S_Minnesota.{product}.20261111.194100.jpg', product, NOW)
+        saved['products'].extend({'id': key, 'label': label} for key, label in retired.items())
+        key = f'satellite/{product}/20261111194100.jpg'
+        saved['frames'][0]['url'] = '/api/prepared/' + key
+        saved.update(checkedAt=NOW.isoformat(), defaultProduct='02')
+        store.write_json(f'live/satellite-{product}.json', saved)
+        store.write(key, b'prepared satellite frame', 'image/jpeg')
+    for product in retired:
+        store.write(f'satellite/{product}/20261111194100.jpg', b'retired satellite frame', 'image/jpeg')
     app._cache.clear()
     app.prepared_image.cache_clear()
     with patch('app.get_store', return_value=store), patch('app.utcnow', return_value=NOW), patch('app.download') as upstream:
         client = app.app.test_client()
-        response = client.get('/api/satellite/truecolor')
-        assert client.get(response.json['frames'][0]['url']).data == b'prepared satellite frame'
-        assert client.get('/api/satellite/02').status_code == 404
-        assert client.get('/api/prepared/' + red_key).status_code == 404
-    assert response.status_code == 200
-    assert response.json['product'] == response.json['defaultProduct'] == 'truecolor'
-    assert [item['id'] for item in response.json['products']] == ['truecolor','dcphase','ntmicro']
+        for product in retained:
+            response = client.get(f'/api/satellite/{product}')
+            assert response.status_code == 200
+            assert response.json['product'] == product
+            assert response.json['defaultProduct'] == 'truecolor'
+            assert [item['id'] for item in response.json['products']] == retained
+            assert client.get(response.json['frames'][0]['url']).data == b'prepared satellite frame'
+        for product in retired:
+            assert client.get(f'/api/satellite/{product}').status_code == 404
+            assert client.get(f'/api/prepared/satellite/{product}/20261111194100.jpg').status_code == 404
     upstream.assert_not_called()
 
 

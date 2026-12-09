@@ -63,14 +63,14 @@ def check_layout(base):
     assert '/static/metar-views.js?v=clouds-only-v1' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=quick-return-v1' in html
+    assert '/static/prepared-data.js?v=satellite-two-views-v1' in html
     assert '/static/sun-angle.js?v=current-default-v1' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
-    assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "dcphase", "ntmicro"]
+    assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=quick-return-v1' in html
+    assert '/static/app.js?v=satellite-two-views-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     radar_menu = html.split('id="radar-product"', 1)[1].split("</select>", 1)[0]
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]
@@ -123,7 +123,8 @@ def check_removed(base):
                  "/api/observations", "/static/observations.js", "/static/metar-plots.js", "/static/avgmetar.js", "/api/tempest", "/static/tempest-views.js", "/api/airport-observations", "/static/airport-observations.js", "/api/rapmet", "/static/rapmet-views.js", "/static/rapmet-stations.json", "/api/satellite/02", "/api/prepared/satellite/02/20261114230000.jpg", "/api/conditions", "/static/conditions-model.js", "/static/conditions-views.js", "/api/rtmetar", "/api/mesonet", "/static/mesonet-views.js", "/api/observations/current", "/api/observations/rtma", "/static/current-observations.js", "/static/rtma-observations.js",
                  "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/lamp-hourly.js", "/static/hrmetar.js", "/api/expmetar", "/static/expmetar.js",
                  "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js",
-                 "/api/nbm", "/static/nbm.js", "/static/nbm-text.js", "/static/nbm-grid.js", "/static/metar-grid.js"):
+                 "/api/nbm", "/static/nbm.js", "/static/nbm-text.js", "/static/nbm-grid.js", "/static/metar-grid.js",
+                 "/api/satellite/dcphase", "/api/prepared/satellite/dcphase/20261209181100.jpg"):
         try:
             read(base, path)
         except HTTPError as error:
@@ -138,7 +139,6 @@ def check_products(base, radar_only=False):
     products = [("RADAR", "/api/radar?site=KMPX", "frames"),
                 ("RADAR Composite", "/api/radar?site=KMPX&product=composite", "frames"),
                 ("SATELLITE True Color", "/api/satellite/truecolor", "frames"),
-                ("SATELLITE dcphase", "/api/satellite/dcphase", "frames"),
                 ("SATELLITE ntmicro", "/api/satellite/ntmicro", "frames"),
                 ("FORECAST", "/api/forecast", "periods"),
                 ("AIR Q", "/api/air-quality", "frames")]
@@ -150,6 +150,8 @@ def check_products(base, radar_only=False):
         assert data.get(items), f"{name}: no prepared {items}"
         if path.endswith("product=composite"):
             assert all(frame["sweepCount"] >= 2 and len(frame["elevations"]) >= 2 for frame in data["frames"])
+        if path.startswith("/api/satellite/"):
+            assert [product["id"] for product in data["products"]] == ["truecolor", "ntmicro"]
         if path == "/api/satellite/truecolor":
             assert data.get("product") == data.get("defaultProduct") == "truecolor" and len(data["frames"]) == 24, "Default True Color loop is still preparing"
         if path == "/api/forecast":
