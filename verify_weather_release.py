@@ -39,7 +39,7 @@ def check_layout(base):
     assert 'id="tab-observations"' not in html and '<section id="observations"' not in html
     assert 'href="/api/station-plots?view=loop" as="fetch"' in html
     assert 'href="/api/current" as="fetch"' in html
-    assert '/static/current-hourly.js?v=hourly-average-v3' in html
+    assert '/static/current-hourly.js?v=hourly-average-v4' in html
     current = html.split('<section id="current"', 1)[1].split('</section>', 1)[0]
     assert re.findall(r'<th scope="col">([^<]+)</th>', current) == ["Time (CT)", "Temp.", "Dew point", "Wind"]
     assert html.index('id="current-sun-angle"') < html.index('id="refresh-current"')

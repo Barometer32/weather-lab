@@ -3,7 +3,7 @@ window.WeatherCurrent = (() => {
   const element = id => document.getElementById(id);
   const endpoint = "/api/current";
   const time = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Chicago", hour: "numeric", minute: "2-digit",
+    timeZone: "America/Chicago", hour: "numeric", hour12: true,
   });
   const compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   const temperature = value => `${Math.round(value)}°F`;
@@ -30,7 +30,7 @@ window.WeatherCurrent = (() => {
       const row = document.createElement("tr");
       const stamp = document.createElement("time");
       stamp.dateTime = hour.hour;
-      stamp.textContent = time.format(new Date(hour.hour));
+      stamp.textContent = time.format(new Date(hour.hour)).replace(/\s+/g, "");
       row.insertCell().append(stamp);
       if (!hour.available) {
         const missing = row.insertCell();
