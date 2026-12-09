@@ -76,14 +76,14 @@ def check_layout(base):
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]
     assert '<option value="base" selected>Lowest tilt (0.5°)</option>' in radar_menu
     assert '<option value="composite">Composite</option>' in radar_menu
-    assert '/static/style.css?v=lamp-v1' in html
+    assert '/static/style.css?v=lamp-compact-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
     assert 'id="tab-expmetar"' not in html
     assert 'id="tab-nws"' not in html and 'id="tab-nbm"' not in html
     assert "nws-travel.js" not in html
-    assert '/static/lamp-hourly.js?v=lamp-v1' in html
+    assert '/static/lamp-hourly.js?v=lamp-compact-v1' in html
     lamp = html.split('<section id="lamp"', 1)[1].split('</section>', 1)[0]
     assert '<thead id="lamp-hours"></thead>' in lamp and '<tbody id="lamp-fields"></tbody>' in lamp
     assert 'id="forecast-hourly"' not in html and 'forecast-switch' not in html
@@ -142,6 +142,7 @@ def check_lamp(base):
     rows = data["rows"]
     assert data["stations"] == ["KMSP", "KFCM", "KMIC"] and not data["stale"]
     assert len(rows) == 23, "Waiting for a complete 23-hour LAMP run"
+    assert all("ceilingKft" in row for row in rows), "Waiting for LAMP ceiling guidance"
     hour = timedelta(hours=1)
     cycle = datetime.fromisoformat(data["cycle"].replace("Z", "+00:00"))
     first = cycle.replace(minute=0) + 2 * hour

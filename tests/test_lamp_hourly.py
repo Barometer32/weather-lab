@@ -5,7 +5,7 @@ import pytest
 
 import app
 import collector
-from lamp_hourly import SNAPSHOT_KEY, STATIONS, build_forecast, clouds, latest_cycle, view
+from lamp_hourly import SNAPSHOT_KEY, STATIONS, build_forecast, ceiling_kft, clouds, latest_cycle, view
 from test_realtime import MemoryStore
 
 CYCLE = datetime(2026, 11, 29, 14, 30, tzinfo=timezone.utc)
@@ -23,6 +23,7 @@ def bulletin(*, stations=STATIONS):
             "WDR": [(35, 1, 0)[index]] * length,
             "WSP": [10] * length,
             "CLD": ["OV"] * length,
+            "CIG": [5 + index] * length,
             "P01": [10] * length,
         }
         values["P01"][2] = 70 + index * 10
@@ -42,7 +43,7 @@ def test_next_hour_and_precipitation_at_the_end_of_each_interval():
     assert first == {
         "time": "2026-11-29T16:00:00Z", "endTime": "2026-11-29T17:00:00Z",
         "tempF": -2, "dewpointF": -8, "windMph": 12,
-        "cloudCover": "Overcast", "precipChance": 80,
+        "cloudCover": "Overcast", "ceilingKft": 6, "precipChance": 80,
     }
     assert rows[8]["time"] == "2026-11-30T00:00:00Z"
     assert rows[-1]["time"] == "2026-11-30T14:00:00Z"
@@ -74,8 +75,20 @@ def test_clouds_average_estimated_sky_coverage():
     assert clouds(["CL", "SC", "FW"]) == "Few"
 
 
+def test_ceiling_averages_bounded_ranges_and_handles_open_or_missing_values():
+    assert ceiling_kft(["4", "6", "8"]) == 3
+    assert ceiling_kft(["1", "2", "3"]) == "<1"
+    assert ceiling_kft(["8", "8", "99"]) == ">12"
+    assert ceiling_kft(["", "99", "X"]) is None
+
+
 def test_scheduled_forecast_prepares_lamp_and_public_api_reads_the_snapshot():
     store = MemoryStore()
+    previous = build_forecast(bulletin(), CYCLE, TOP)
+    previous.pop('version')
+    for row in previous['rows']:
+        row.pop('ceilingKft')
+    store.write_json(SNAPSHOT_KEY, previous)
     with patch('collector.get_store', return_value=store), \
          patch('app.get_store', return_value=store), \
          patch('app.utcnow', return_value=TOP), \
@@ -84,6 +97,7 @@ def test_scheduled_forecast_prepares_lamp_and_public_api_reads_the_snapshot():
         result = collector.app.test_client().post('/collect/forecast')
         assert result.json['result']['lamp']['cycle'] == '2026-11-29T14:30:00Z'
         assert store.read_json(SNAPSHOT_KEY)['rows'][-1]['precipChance'] == 95
+        assert store.read_json(SNAPSHOT_KEY)['rows'][-1]['ceilingKft'] == 6
         assert collector.app.test_client().post('/collect/forecast').status_code == 200
         app._cache.clear()
         response = app.app.test_client().get('/api/lamp')

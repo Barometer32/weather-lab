@@ -176,16 +176,19 @@ def collect_forecast(store, now):
 
 
 def collect_lamp_forecast(store, now):
-    from lamp_hourly import SNAPSHOT_KEY, fetch_forecast, iso, latest_cycle
+    from lamp_hourly import SNAPSHOT_KEY, SNAPSHOT_VERSION, fetch_forecast, iso, latest_cycle
+
+    def revision(data):
+        return data["cycle"], data.get("version", 1)
 
     cycle = latest_cycle(now)
     previous = store.read_json(SNAPSHOT_KEY)
-    if previous and previous["cycle"] >= iso(cycle):
+    if previous and revision(previous) >= (iso(cycle), SNAPSHOT_VERSION):
         return {"cycle": previous["cycle"]}
 
     data = fetch_forecast(weather.download, cycle, now)
     latest = store.read_json(SNAPSHOT_KEY)
-    if not latest or latest["cycle"] < data["cycle"]:
+    if not latest or revision(latest) < revision(data):
         store.write_json(SNAPSHOT_KEY, data)
     return {"cycle": max(data["cycle"], latest["cycle"]) if latest else data["cycle"]}
 

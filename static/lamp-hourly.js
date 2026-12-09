@@ -13,9 +13,11 @@ window.WeatherLamp = (() => {
   const fields = [
     {label: "Temp. (°F)", value: row => row.tempF},
     {label: "Dew point (°F)", value: row => row.dewpointF},
-    {label: "Wind direction", value: windDirection},
+    {label: "Wind dir.", value: windDirection},
     {label: "Wind (mph)", value: row => row.windMph},
     {label: "Clouds", value: row => cloudCodes[row.cloudCover], hint: row => row.cloudCover},
+    {label: "Ceiling (kft)", value: row => row.ceilingKft, hint: row =>
+      row.ceilingKft === ">12" ? "Above 12,000 feet or unlimited" : undefined},
     {label: "Precip. (%)", value: row => row.precipChance, hint: row =>
       `${fullTime.format(new Date(row.time))} to ${fullTime.format(new Date(row.endTime))}`},
   ];

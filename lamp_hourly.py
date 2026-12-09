@@ -9,10 +9,12 @@ MODEL_HOUR = timedelta(hours=1)
 STANDARD_HOURS = 25
 SNAPSHOT_NAME = "lamp-station-average-v1"
 SNAPSHOT_KEY = f"live/{SNAPSHOT_NAME}.json"
+SNAPSHOT_VERSION = 2
 BASE_URL = "https://nomads.ncep.noaa.gov/pub/data/nccf/com/lmp/prod"
 HEADER = re.compile(r"^([A-Z0-9]{4})\s+.*?\bGFS[- ]+LAMP\b(.*)$")
-ROWS = {"UTC", "TMP", "DPT", "WSP", "WDR", "CLD", "P01"}
+ROWS = {"UTC", "TMP", "DPT", "WSP", "WDR", "CLD", "CIG", "P01"}
 CLOUD_OCTAS = {"CL": 0, "FW": 1.5, "SC": 3.5, "BK": 6, "OV": 8}
+CEILING_MIDPOINT_FEET = {1: 100, 2: 300, 3: 700, 4: 1450, 5: 2500, 6: 4800, 7: 9300}
 KNOT_TO_MPH = 1.150779448
 
 
@@ -116,6 +118,15 @@ def clouds(cover):
     ] if octas < cutoff)
 
 
+def ceiling_kft(categories):
+    codes = [numeric(value, 1, 8) for value in categories]
+    heights = [CEILING_MIDPOINT_FEET[code] for code in codes if code in CEILING_MIDPOINT_FEET]
+    if not heights:
+        return ">12" if 8 in codes else None
+    rounded = nearest(mean(heights) / 1000)
+    return rounded if rounded else "<1"
+
+
 def build_forecast(document, cycle, now):
     blocks = parse_bulletin(document, cycle)
     start = first_valid(cycle)
@@ -139,12 +150,12 @@ def build_forecast(document, cycle, now):
         rows.append({
             "time": iso(valid), "endTime": iso(valid + MODEL_HOUR), "tempF": nearest(temp),
             "dewpointF": nearest(dewpoint), "windMph": speed, "windDirection": direction,
-            "cloudCover": cover, "precipChance": nearest(precip),
+            "cloudCover": cover, "ceilingKft": ceiling_kft(values("CIG", offset)), "precipChance": nearest(precip),
         })
     if any(all(row[field] is None for row in rows) for field in
            ("tempF", "dewpointF", "windMph", "cloudCover", "precipChance")):
         raise ValueError("LAMP bulletin is missing a forecast field for the entire window")
-    return {"cycle": iso(cycle), "checkedAt": iso(now), "stations": STATIONS, "rows": rows}
+    return {"version": SNAPSHOT_VERSION, "cycle": iso(cycle), "checkedAt": iso(now), "stations": STATIONS, "rows": rows}
 
 
 def fetch_forecast(download, cycle, now):
