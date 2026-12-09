@@ -5,6 +5,9 @@ window.WeatherCurrent = (() => {
   const time = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Chicago", hour: "numeric", hour12: true,
   });
+  const savedTime = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  });
   const compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   const temperature = value => `${Math.round(value)}°F`;
   let rendered, nextCheck, busy = false;
@@ -24,8 +27,9 @@ window.WeatherCurrent = (() => {
     }
     schedule(data._savedCopy ? 120_000 : Math.max(delay, 1_000));
     if (data === rendered) return;
-    element("current-status").textContent = data.stale ? "Background updates delayed"
-      : data._savedCopy ? "Showing saved reports" : "";
+    element("current-status").textContent = data._savedCopy
+      ? `Saved reports · checked ${savedTime.format(new Date(data.serverTime))} CT`
+      : data.stale ? "Background updates delayed" : "";
     const rows = data.history.map((hour, index) => {
       const row = document.createElement("tr");
       const stamp = document.createElement("time");

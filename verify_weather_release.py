@@ -37,7 +37,7 @@ def check_layout(base):
     assert 'id="tab-observations"' not in html and '<section id="observations"' not in html
     assert 'href="/api/station-plots?view=loop" as="fetch"' in html
     assert 'href="/api/current" as="fetch"' in html
-    assert '/static/current-hourly.js?v=hourly-average-v4' in html
+    assert '/static/current-hourly.js?v=quick-return-v1' in html
     current = html.split('<section id="current"', 1)[1].split('</section>', 1)[0]
     assert re.findall(r'<h1>([^<]+)</h1>', current) == ["KMSP · KFCM · KMIC"]
     assert re.findall(r'<th scope="col">([^<]+)</th>', current) == ["Time (CT)", "Temp.", "Dew point", "Wind"]
@@ -63,14 +63,14 @@ def check_layout(base):
     assert '/static/metar-views.js?v=clouds-only-v1' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=current-default-v1' in html
+    assert '/static/prepared-data.js?v=quick-return-v1' in html
     assert '/static/sun-angle.js?v=current-default-v1' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "dcphase", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=current-default-v1' in html
+    assert '/static/app.js?v=quick-return-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     radar_menu = html.split('id="radar-product"', 1)[1].split("</select>", 1)[0]
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]

@@ -6,9 +6,12 @@ window.WeatherPrepared = (() => {
   const images=new Map(),radars=new Map();
   const current="/api/current",metarLoop="/api/station-plots?view=loop";
   const radarManifest="/api/radar?site=KMPX",satelliteManifest="/api/satellite/truecolor";
-  const paths=[current,metarLoop,radarManifest,"/api/forecast",satelliteManifest,"/api/satellite/dcphase","/api/satellite/ntmicro","/api/air-quality"];
   const radarComposite=radarManifest+"&product=composite";
-  const maxSavedAge=url=>url===current||url===metarLoop?3600000:url.includes("forecast")?21600000:url.includes("air-quality")?10800000:900000;
+  const airQuality="/api/air-quality";
+  const paths=[current,metarLoop,radarManifest,"/api/forecast",satelliteManifest,airQuality,radarComposite,"/api/satellite/dcphase","/api/satellite/ntmicro"];
+  const defaultImagery=[radarManifest,satelliteManifest,airQuality];
+  const hour=3600000;
+  const maxSavedAge=url=>url===current||url===metarLoop?12*hour:6*hour;
   const freshFor=url=>url.includes("radar")?15000:30000;
   async function disk(){try{return await window.caches?.open(cacheName);}catch(_){return null;}}
   // Drop retired product manifests without disturbing other saved weather.
@@ -55,9 +58,9 @@ window.WeatherPrepared = (() => {
     })();pending.set(url,work);return work;
   }
   async function read(url,{force=false}={}){
-    if(!paths.includes(url)&&url!==radarComposite)throw Error("Unknown prepared weather endpoint");
+    if(!paths.includes(url))throw Error("Unknown prepared weather endpoint");
     const old=memory.get(url);
-    if(!force&&old&&Date.now()-old.stamp<freshFor(url))return old.data;
+    if(!force&&old&&!old.data._savedCopy&&Date.now()-old.stamp<freshFor(url))return old.data;
     const work=refresh(url);work.catch(()=>{});
     if(force)return work;
     if(old&&Date.now()-old.stamp<maxSavedAge(url))return {...old.data,_savedCopy:true};
@@ -66,12 +69,13 @@ window.WeatherPrepared = (() => {
       const previousUrl=url===metarLoop?"/api/station-plots":null;
       const response=await cache?.match(url)||(previousUrl?await cache?.match(previousUrl):null);
       const stamp=Number(response?.headers.get("X-Weather-Saved-At"));
-      if(response&&Number.isFinite(stamp)&&Date.now()-stamp<maxSavedAge(url)){
+      const age=Date.now()-stamp;
+      if(response&&age>=0&&age<maxSavedAge(url)){
         // A faster network response must never be overwritten by the disk copy.
-        if(memory.has(url))return memory.get(url).data;
         const data={...await response.json(),_savedCopy:true};
-        if(memory.has(url))return memory.get(url).data;
-        memory.set(url,{data,stamp:0});return data;
+        const latest=memory.get(url);
+        if(latest&&latest!==old)return latest.data;
+        memory.set(url,{data,stamp});return data;
       }
     }catch(_){}
     return work;
@@ -102,18 +106,23 @@ window.WeatherPrepared = (() => {
     return images.get(url);
   }
   async function prime(){
-    // Start all prepared manifests independently. Slow imagery must never
-    // block the CLOUDS loop before the user switches views.
-    await Promise.allSettled(paths.map(url=>read(url)));
+    // Each default image can warm as soon as its own manifest is ready.
+    await Promise.allSettled(paths.map(async url=>{
+      await read(url);
+      if(!defaultImagery.includes(url))return;
+      await pending.get(url);
+      const warm=()=>warmLatest(url);
+      if(window.requestIdleCallback)window.requestIdleCallback(warm,{timeout:1500});
+      else setTimeout(warm,250);
+    }));
   }
-  function warmLatest(){
+  function warmLatest(url){
     const connection=window.navigator?.connection;
     if(document.hidden||connection?.saveData||["slow-2g","2g"].includes(connection?.effectiveType))return;
-    const radarData=memory.get(radarManifest)?.data;
-    const satelliteData=memory.get(satelliteManifest)?.data;
-    const radarFrame=radarData?.frames?.at(-1),satelliteFrame=satelliteData?.frames?.at(-1);
-    if(radarFrame)radar(radarFrame,radarData).catch(()=>{});
-    if(satelliteFrame)image(satelliteFrame.url).catch(()=>{});
+    const data=memory.get(url)?.data;
+    const frame=data?.frames?.at(-1);
+    if(!frame)return;
+    (url===radarManifest?radar(frame,data):image(frame.url)).catch(()=>{});
   }
-  return {read,subscribe,prime,warmLatest,radar,image};
+  return {read,subscribe,prime,radar,image};
 })();

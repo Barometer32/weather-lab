@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const code=fs.readFileSync('static/prepared-data.js','utf8');
 const cacheRows=new Map(),deleted=[];const cache={async put(url,response){cacheRows.set(url,response.clone());},async match(url){return cacheRows.get(url)?.clone();},async delete(url){deleted.push(url);return cacheRows.delete(url);}};
-function setup(fetcher,cacheFail=false){const requests=[],imageReads=[],events={};const context={window:{caches:{open:async()=>{if(cacheFail)throw Error('Storage disabled');return cache;}},NativeRadar:{decode(buffer){return JSON.parse(new TextDecoder().decode(buffer));}}},document:{hidden:false,addEventListener(name,fn){events[name]=fn;}},Date,Number,Map,Set,JSON,Promise,Response,Error,Image:class{set src(v){this._src=v;imageReads.push(v);}get src(){return this._src;}decode(){return Promise.resolve();}},fetch:async(url,options)=>{requests.push(url);return fetcher(url,options);}};vm.runInNewContext(code,context);return{api:context.window.WeatherPrepared,requests,imageReads,context};}
+function setup(fetcher,cacheFail=false){const requests=[],imageReads=[],idle=[];const context={window:{caches:{open:async()=>{if(cacheFail)throw Error('Storage disabled');return cache;}},requestIdleCallback(callback){idle.push(callback);},NativeRadar:{decode(buffer){return JSON.parse(new TextDecoder().decode(buffer));}}},document:{hidden:false},Date,Number,Map,Set,JSON,Promise,Response,Error,Image:class{set src(v){this._src=v;imageReads.push(v);}get src(){return this._src;}decode(){return Promise.resolve();}},fetch:async(url,options)=>{requests.push(url);return fetcher(url,options);}};vm.runInNewContext(code,context);return{api:context.window.WeatherPrepared,requests,imageReads,idle,context};}
 const flush=()=>new Promise(r=>setImmediate(r));
 (async()=>{
  cacheRows.clear();let release;const blocked=new Promise(r=>release=r);const a=setup(()=>blocked);
@@ -25,13 +25,34 @@ const flush=()=>new Promise(r=>setImmediate(r));
  await assert.rejects(c.api.read('/api/mesonet'),/Unknown prepared/);
  const noStorage=setup(()=>Promise.resolve(new Response(JSON.stringify({periods:['forecast']}))),true);assert.equal((await noStorage.api.read('/api/forecast')).periods[0],'forecast');
  cacheRows.clear();
+ const hour=3600000;
+ const radarUrl='/api/radar?site=KMPX';
+ for(const url of ['/api/current','/api/station-plots?view=loop',radarUrl,'/api/satellite/truecolor','/api/forecast','/api/air-quality']){
+  await cache.put(url,new Response('{"saved":true}',{headers:{'X-Weather-Saved-At':String(Date.now()-3*hour)}}));
+ }
+ await cache.put('/api/satellite/dcphase',new Response('{"expired":true}',{headers:{'X-Weather-Saved-At':String(Date.now()-7*hour)}}));
+ const returning=setup(()=>Promise.resolve(new Response('{"fresh":true}')));
+ const savedVisit=setup(()=>Promise.reject(Error('Slow connection')));
+ for(const url of [...cacheRows.keys()].filter(url=>!url.endsWith('/dcphase'))){
+  const data=await savedVisit.api.read(url);
+  assert.equal(data.saved,true,`${url} can paint after three hours away`);
+  assert.equal(data._savedCopy,true);
+ }
+ assert.equal((await returning.api.read('/api/satellite/dcphase')).fresh,true,'expired imagery waits for a new snapshot');
+ await flush();
+ cacheRows.clear();
  await assert.rejects(c.api.read('/api/observation-stations?view=mesonet'),/Unknown prepared/);
  const manifests={frames:[{id:'one',url:'/api/prepared/old.bin'},{id:'two',url:'/api/prepared/new.bin'}],site:'KMPX'};
+ let releaseForecast;
+ const slowForecast=new Promise(resolve=>{releaseForecast=resolve;});
  const warm=setup(async url=>{
+  if(url==='/api/forecast')return slowForecast;
   if(url.startsWith('/api/prepared/'))return new Response(JSON.stringify({meta:{site:'KMPX',id:url.includes('new')?'two':'one'}}));
-  return new Response(JSON.stringify(url.includes('radar')?manifests:url.includes('satellite')?{frames:[{url:'/api/prepared/old-sat.jpg'},{url:url.endsWith('/truecolor')?'/api/prepared/sat.jpg':'/api/prepared/alternate.jpg'}]}:{history:[],frames:[]}));
+  return new Response(JSON.stringify(url.includes('radar')?manifests:url.includes('satellite')?{frames:[{url:'/api/prepared/old-sat.jpg'},{url:url.endsWith('/truecolor')?'/api/prepared/sat.jpg':'/api/prepared/alternate.jpg'}]}:url==='/api/air-quality'?{frames:[{url:'/api/prepared/airq.png'}]}:{history:[],frames:[]}));
  });
- await warm.api.prime();for(let i=0;i<8;i++)await flush();
+ const priming=warm.api.prime();
+ for(let i=0;i<8;i++)await flush();
+ assert.equal(warm.idle.length,3,'a slow forecast does not delay warming the default radar, satellite, and Air Q frames');
  await assert.rejects(warm.api.read('/api/observations'),/Unknown prepared/);
  assert.ok(!warm.requests.includes('/api/observations')&&deleted.includes('/api/observations'),'the retired hourly summary is cleared and never requested');
  assert.ok(!warm.requests.includes('/api/metar-usa')&&deleted.includes('/api/metar-usa'),'the retired national product is cleared and never requested');
@@ -47,17 +68,22 @@ const flush=()=>new Promise(r=>setImmediate(r));
  assert.ok(!warm.requests.includes('/api/satellite/02')&&deleted.includes('/api/satellite/02'),'the retired Visible Red manifest is cleared and never requested');
  assert.equal(warm.requests[0],'/api/current','the default tab starts its prepared read first');
  assert.ok(!warm.requests.includes('/api/airport-observations')&&!warm.requests.includes('/api/rapmet'),'removed observations and RAPMET do not preload');
- assert.ok(!warm.requests.some(url=>url.startsWith('/api/prepared/')) && warm.imageReads.length===0,'no imagery or radar binaries transfer on startup');
+ assert.ok(!warm.requests.some(url=>url.startsWith('/api/prepared/')) && warm.imageReads.length===0,'no image transfers before the browser is idle');
+ assert.ok(warm.requests.includes(radarUrl+'&product=composite'),'composite radar manifest is ready before selecting the product');
  assert.ok(warm.requests.includes('/api/satellite/ntmicro') && warm.requests.includes('/api/satellite/dcphase'),'all small prepared manifests start in the background');
  assert.ok(warm.requests.indexOf('/api/station-plots?view=loop')<warm.requests.indexOf('/api/radar?site=KMPX'),'hourly maps are not queued behind imagery');
  warm.context.window.navigator={connection:{saveData:true}};
- warm.api.warmLatest();await flush();
+ for(const callback of warm.idle)callback();
+ await flush();
  assert.equal(warm.imageReads.length,0,'Data Saver skips image warming');
+ assert.ok(!warm.requests.includes('/api/prepared/new.bin'),'Data Saver also skips radar binaries');
  warm.context.window.navigator.connection.saveData=false;
  const before=warm.requests.length;
- warm.api.warmLatest();
+ for(const callback of warm.idle)callback();
  await warm.api.radar(manifests.frames[1],manifests);
  assert.equal(warm.requests.length,before+1,'the latest radar scan is warmed and reused');
- assert.deepEqual(warm.imageReads,['/api/prepared/sat.jpg'],'only the latest True Color satellite image is warmed');
+ assert.deepEqual(new Set(warm.imageReads),new Set(['/api/prepared/sat.jpg','/api/prepared/airq.png']),'only the default satellite and Air Q frames are warmed');
+ releaseForecast(new Response('{"periods":[]}'));
+ await priming;
  console.log('Prepared data checks passed: shared requests, persistent saved snapshots, fresh subscriptions, failure retention, disabled storage fallback, preloading and decoded radar reuse.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
