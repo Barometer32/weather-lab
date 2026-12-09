@@ -60,9 +60,9 @@ def check_layout(base):
     assert '/static/metar-plots.js' not in html
     assert '/static/metar-grid.js' not in html
     assert '/static/exp-plots.js' not in html
-    assert '/static/metar-grid-averages.js?v=40-mile-v2' in html
-    assert '/static/metar-views.js?v=40-mile-v2' in html
-    assert '40-MILE GRID · HOURLY THREE-AIRPORT AVERAGES' in html
+    assert '/static/metar-grid-averages.js?v=45-mile-v1' in html
+    assert '/static/metar-views.js?v=45-mile-v1' in html
+    assert '45-MILE GRID · HOURLY THREE-AIRPORT AVERAGES' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
     assert '/static/prepared-data.js?v=current-metar-v2' in html

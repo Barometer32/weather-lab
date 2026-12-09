@@ -11,7 +11,7 @@ window.WeatherMetarGrid = (() => {
   // The equal-weight centroid of the three airports anchors the grid.
   const origin = ["lat", "lon"].map(key => metroLocations.reduce((sum, airport) => sum + airport[key], 0) / metroLocations.length);
   const radians = Math.PI / 180, earthMiles = 3958.76;
-  const spacing = 40, rowSpacing = spacing * Math.sqrt(3) / 2, maxSourceMiles = 60;
+  const spacing = 45, rowSpacing = spacing * Math.sqrt(3) / 2, maxSourceMiles = 60;
   const maxLatitudeDifference = maxSourceMiles / earthMiles / radians;
   const excluded = new Set(["KSGS", "KSTP", "KANE", "KLVN", "K21D"]);
 

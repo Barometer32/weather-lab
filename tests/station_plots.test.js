@@ -9,7 +9,7 @@ vm.runInNewContext(fs.readFileSync('static/metar-grid-averages.js', 'utf8'), con
 const grid = context.window.WeatherMetarGrid;
 const metroId = 'KMSP/KFCM/KMIC';
 const center = [44.92653333333333, -93.35096666666668];
-const east = [44.92361613596101, -92.53331638484369];
+const east = [44.92284128865213, -92.43111837097005];
 const radians = Math.PI / 180;
 const airport = (station, [lat, lon], tempF, wind = {speedMph: 6, direction: 270}) => ({
   station, lat, lon, tempF, dewpointF: tempF - 5, reportType: 'METAR',
@@ -90,18 +90,18 @@ function checkWeights(plot, stations) {
   assert.equal(at(hours(distant), 'grid-0-1'), undefined, 'Distant stations cannot fill in for missing nearby coverage');
 
   const ringStations = [30, 90, 150, 210, 270, 330].flatMap((angle, i) => {
-    const cell = offset(center, angle, 40);
+    const cell = offset(center, angle, 45);
     return [30, 150, 270].map((bearing, j) => airport('R' + i + j, offset(cell, bearing, 7), 31 + i));
   });
   const ringHistory = hours([...metro, ...ringStations]);
   const neighbors = Array.from(grid.sites(ringHistory, bounds, currentRows(ringHistory)).slice(0, 7), group => group[0]);
   assert.equal(neighbors.length, 7);
   for (const neighbor of neighbors.slice(1)) {
-    assert.ok(Math.abs(distance(neighbors[0], neighbor) - 40) < 1e-6);
+    assert.ok(Math.abs(distance(neighbors[0], neighbor) - 45) < 1e-6);
     assert.equal(neighbor.coverage, 'surrounding');
     const sideDistances = neighbors.slice(1).filter(next => next !== neighbor).map(next => distance(neighbor, next));
-    assert.equal(sideDistances.filter(miles => Math.abs(miles - 40) < .01).length, 2,
-      'Adjacent staggered rows keep the same 40-mile spacing');
+    assert.equal(sideDistances.filter(miles => Math.abs(miles - 45) < .01).length, 2,
+      'Adjacent staggered rows keep the same 45-mile spacing');
   }
 
   const current = {history: currentRows(ringHistory)};
@@ -132,5 +132,5 @@ function checkWeights(plot, stations) {
   assert.ok(clouds.marker('KMSP') && clouds.marker('K21D'));
   assert.equal(clouds.marker(metroId), undefined, 'The cloud map shows individual airport reports');
 
-  console.log('METAR grid passed: fixed 40-mile spacing, three nearby airports, geographic coverage, weighted wind, and four-hour playback.');
+  console.log('METAR grid passed: fixed 45-mile spacing, three nearby airports, geographic coverage, weighted wind, and four-hour playback.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
