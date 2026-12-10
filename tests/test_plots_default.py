@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import app
 import collector
@@ -41,7 +41,7 @@ def test_current_uses_only_complete_three_station_routine_averages():
             patch("app.utcnow", return_value=now), patch("app.download") as download:
         response = app.app.test_client().get("/api/current")
     assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
-    saved.assert_called_once_with("metar-clouds")
+    assert saved.call_args_list == [call("metar-current"), call("metar-clouds")]
     download.assert_not_called()
     rows = response.json["history"]
     assert len(rows) == 13

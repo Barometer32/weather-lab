@@ -109,8 +109,15 @@ def collect_satellite(store, now):
 
 
 def collect_metar_clouds(store, now):
-    from metar_clouds import STATION_POLICY, LOOP_KEY, collect, prepare_current_history, prepared_loop, ready_plot_frames
-    previous = store.read_json("live/metar-clouds.json")
+    from metar_clouds import (CURRENT_HOURS, CURRENT_SNAPSHOT, STATION_POLICY, LOOP_KEY,
+                              collect, prepare_current_history, prepared_loop, ready_plot_frames)
+    previous = store.read_json("live/metar-clouds.json") or {}
+    current_key = f"live/{CURRENT_SNAPSHOT}.json"
+
+    def publish_current(source):
+        if "currentHistory" in source:
+            store.write_json(current_key, {key: source[key] for key in ("version", "checkedAt", "currentHistory")})
+
     target = weather.iso(now.replace(minute=0, second=0, microsecond=0))
     ready = (previous and previous.get("collectionMode") == "official-hourly-archive"
              and previous.get("hourlyTarget") == target and previous.get("stations")
@@ -132,19 +139,24 @@ def collect_metar_clouds(store, now):
             if loop and (not saved_loop or saved_loop.get("checkedAt") != loop["checkedAt"]
                          or saved_loop.get("loopVersion") != loop["loopVersion"]):
                 store.write_json(LOOP_KEY, loop)
+            saved_current = store.read_json(current_key) or {}
+            if saved_current.get("checkedAt") != previous["checkedAt"]:
+                publish_current(previous)
             return {"stations": len(previous["stations"]), "status": "already prepared for this check"}
     data = collect(weather.download, now, previous)
-    archive = ()
-    if previous and "currentHistory" not in previous:
+    data["currentHistory"] = prepare_current_history(data, previous, now)
+    last_backfill = previous.get("currentBackfillCheckedAt", "")
+    if last_backfill:
+        data["currentBackfillCheckedAt"] = last_backfill
+    if (len(data["currentHistory"]) < CURRENT_HOURS and
+            not weather.iso(now - timedelta(minutes=5)) < last_backfill <= weather.iso(now)):
+        data["currentBackfillCheckedAt"] = weather.iso(now)
         try:
-            # The old regional snapshot only has 12 hours. Seed the extra
-            # history hour from the official three-airport archive once.
-            archive = weather.get_reports()
+            data["currentHistory"] = prepare_current_history(data, previous, now, weather.get_reports())
         except (OSError, ValueError):
-            app.logger.warning("Could not seed prior Twin Cities hours from the METAR archive")
-    data["currentHistory"] = prepare_current_history(data, previous or {}, now, archive)
-    # Publish all three views atomically through one canonical prepared object.
+            app.logger.warning("Could not backfill prior Twin Cities hours from the METAR archive")
     store.write_json("live/metar-clouds.json", data)
+    publish_current(data)
     loop = prepared_loop(data)
     if loop:
         store.write_json(LOOP_KEY, loop)

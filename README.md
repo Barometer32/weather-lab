@@ -7,7 +7,7 @@ GitHub branch: `experimental-airport-plots`.
 
 ## Current pages
 
-- **CURRENT** opens first. It shows the latest complete KMSP, KFCM, and KMIC average and the 12 hours before it in Central time. The collector saves the first complete set for each hour through minute 15. A skipped hour is marked Missing once a newer complete hour appears. The sun angle appears beside Refresh.
+- **CURRENT** opens first and loads a compact snapshot of the latest complete KMSP, KFCM, and KMIC average and the 12 hours before it. The collector saves the first complete set through minute 15 and fills earlier gaps from the NOAA station archive as complete sets become available. The sun angle appears beside Refresh.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color and also offers NT Microphysics. The last 24 available source images are retained.

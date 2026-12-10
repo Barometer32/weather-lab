@@ -17,6 +17,7 @@ LOOP_KEY = "live/metar-loop.json"
 LOOP_VERSION = "prepared-hourly-loop-v1"
 CURRENT_HOURS = 13
 CURRENT_GRACE = timedelta(minutes=15)
+CURRENT_SNAPSHOT = "metar-current"
 
 
 def included_station(station):
@@ -290,21 +291,20 @@ def prepare_current_history(data, previous, now, archive=()):
     saved = previous.get("currentHistory")
     complete = {row["hour"]: row for row in saved or [] if row["available"]}
     reports = observation_reports(data)
-    if saved is None:
-        legacy = observation_reports(previous)
-        seed = [*reports, *legacy, *archive]
-        # An incomplete current hour can leave the display one hour behind.
-        slots.append(slots[-1] - timedelta(hours=1))
+    legacy = observation_reports(previous)
+    historical = [*reports, *legacy, *archive]
+    # An incomplete current hour can leave the display one hour behind.
+    slots.append(slots[-1] - timedelta(hours=1))
     for hour in slots:
         label = iso(hour)
         if label in complete:
             continue
-        if hour == slots[0] and now < hour + CURRENT_GRACE:
+        if hour < slots[0]:
+            candidates = historical
+        elif now < hour + CURRENT_GRACE:
             candidates = reports
         elif saved is None:
-            # Seed pre-upgrade hours once. The current slot may only be seeded
-            # from reports the previous collector had already published.
-            candidates = seed if hour < slots[0] else legacy
+            candidates = legacy
         else:
             continue
         if hour == slots[0]:
@@ -331,7 +331,13 @@ def current_hourly_view(data, now):
                                       "tempF": None, "dewpointF": None, "wind": None}) for hour in slots]
     cutoff = target + CURRENT_GRACE
     pending = latest != target and now < cutoff
-    next_check = min(now + timedelta(minutes=2), cutoff) if pending else target + timedelta(hours=1)
+    next_hour = target + timedelta(hours=1)
+    if pending:
+        next_check = min(now + timedelta(minutes=2), cutoff)
+    elif not history or any(not row["available"] for row in history):
+        next_check = min(now + timedelta(minutes=2), next_hour)
+    else:
+        next_check = next_hour
     return {"history": history, "pending": pending, "prepared": prepared, "stale": data.get("stale", False),
             "serverTime": iso(now), "nextCheckAt": iso(next_check)}
 

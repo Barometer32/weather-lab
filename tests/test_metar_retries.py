@@ -11,7 +11,8 @@ import metar_history
 def archive_fallback_only():
     # These tests exercise archive retry behavior when bulk data is unavailable.
     with patch('collector.weather.download',return_value=xml()):
-        yield
+        with patch('collector.weather.get_reports',return_value=[]):
+            yield
 
 
 def saved_store():
@@ -70,8 +71,36 @@ def test_current_cutoff_is_independent_of_the_maps_and_persists(arrival_minute, 
         next_view = metar_clouds.current_hourly_view(store.data["live/metar-clouds.json"], next_hour + timedelta(minutes=2))
         assert next_view["history"][0]["hour"] == metar_clouds.iso(next_hour)
         assert next_view["history"][1]["hour"] == metar_clouds.iso(HOUR)
-        assert next_view["history"][1]["available"] is accepted
-    seed.assert_called_once_with()
+        assert next_view["history"][1]["available"]
+    assert seed.call_count == 3  # Historic gaps are retried on later collector runs.
+
+
+def test_existing_history_backfills_an_outage_and_publishes_compact_current():
+    now = HOUR + timedelta(minutes=20)
+    old_hour = HOUR - timedelta(hours=12)
+    saved_hours = [{"hour": metar_clouds.iso(hour), "available": True, "tempF": 52,
+                    "dewpointF": 40, "wind": {"speedMph": 6, "direction": 180}}
+                   for hour in (HOUR, old_hour)]
+    store = Store()
+    store.write_json("live/metar-clouds.json", {"currentHistory": saved_hours})
+    station_ids = ("KMSP", "KFCM", "KMIC")
+    reports = [{"icaoId": station, "metarType": "METAR", "temp": 10, "dewp": 5,
+                "wspd": 3, "wdir": 90, "obsTime": (HOUR-timedelta(hours=i, minutes=7)).timestamp()}
+               for i in range(13) for station in station_ids]
+    regional = {"version": 3, "checkedAt": metar_clouds.iso(now), "stations": [], "observationReports": []}
+    with patch("metar_clouds.collect", return_value=regional), patch("app.get_reports", return_value=reports) as archive:
+        collector.collect_metar_clouds(store, now)
+    archive.assert_called_once_with()
+    compact = store.read_json("live/metar-current.json")
+    assert set(compact) == {"version", "checkedAt", "currentHistory"}
+    assert len(compact["currentHistory"]) == 13
+    assert [compact["currentHistory"][i] for i in (0, -1)] == saved_hours
+    with patch("app.prepared_hourly_snapshot", return_value=compact) as saved, \
+            patch("app.utcnow", return_value=now), patch("app.get_reports") as source:
+        response = collector.weather.app.test_client().get("/api/current")
+    saved.assert_called_once_with("metar-current")
+    source.assert_not_called()
+    assert response.status_code == 200 and all(row["available"] for row in response.json["history"])
 
 
 def test_entire_missing_hour_still_retries_after_20_and_preserves_saved_history():

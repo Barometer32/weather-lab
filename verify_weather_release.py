@@ -37,7 +37,7 @@ def check_layout(base):
     assert 'id="tab-observations"' not in html and '<section id="observations"' not in html
     assert 'href="/api/station-plots?view=loop" as="fetch"' in html
     assert 'href="/api/current" as="fetch"' in html
-    assert '/static/current-hourly.js?v=complete-hours-v1' in html
+    assert '/static/current-hourly.js?v=current-backfill-v1' in html
     current = html.split('<section id="current"', 1)[1].split('</section>', 1)[0]
     assert re.findall(r'<h1>([^<]+)</h1>', current) == ["KMSP · KFCM · KMIC"]
     assert re.findall(r'<th scope="col">([^<]+)</th>', current) == ["Time (CT)", "Temp.", "Dew point", "Wind"]
@@ -88,7 +88,7 @@ def check_layout(base):
     print("Verified CURRENT opens first and radar offers Lowest tilt (0.5°) and Composite.")
 
 
-def check_hourly(base):
+def check_hourly(base, *, complete_current=False):
     current = json.loads(read(base, "/api/current"))
     history = current["history"]
     assert len(history) == 13 and current["prepared"] and not current.get("stale")
@@ -97,7 +97,10 @@ def check_hourly(base):
     assert history[0]["available"], "CURRENT must open with the latest complete Twin Cities average"
     for row in history:
         assert all((row[key] is not None) == row["available"] for key in ("tempF", "dewpointF", "wind"))
-    print("Verified CURRENT has the latest complete Twin Cities average and 13 hourly slots.")
+    available = sum(row["available"] for row in history)
+    if complete_current:
+        assert available == len(history), f"CURRENT backfill has {available}/{len(history)} hours"
+    print(f"Verified CURRENT has the latest complete Twin Cities average and {available}/13 populated hours.")
 
     data = json.loads(read(base, "/api/station-plots?view=loop"))
     assert data.get("loopVersion") == "prepared-hourly-loop-v1"
@@ -175,13 +178,14 @@ if __name__ == "__main__":
     parser.add_argument("--layout-only", action="store_true")
     parser.add_argument("--all-products", action="store_true")
     parser.add_argument("--radar-only", action="store_true")
+    parser.add_argument("--complete-current", action="store_true", help="Require all 13 CURRENT hours to be populated")
     args = parser.parse_args()
     check_layout(args.url)
     if args.radar_only:
         check_products(args.url, radar_only=True)
-        check_hourly(args.url)
+        check_hourly(args.url, complete_current=args.complete_current)
     elif not args.layout_only:
-        check_hourly(args.url)
+        check_hourly(args.url, complete_current=args.complete_current)
         check_removed(args.url)
         if args.all_products:
             check_products(args.url)

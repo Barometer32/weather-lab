@@ -414,10 +414,15 @@ def index():
 
 @app.get("/api/current")
 def current_api():
-    from metar_clouds import current_hourly_view
+    from metar_clouds import CURRENT_SNAPSHOT, current_hourly_view
     headers = {"Cache-Control": "no-store"}
     try:
-        data = prepared_hourly_snapshot("metar-clouds")
+        try:
+            data = prepared_hourly_snapshot(CURRENT_SNAPSHOT)
+        except (OSError, ValueError):
+            data = None
+        if not data or "currentHistory" not in data:
+            data = prepared_hourly_snapshot("metar-clouds")
         if not data or data.get("version") not in (2, 3):
             raise ValueError("Prepared hourly METAR history is unavailable")
         return jsonify(current_hourly_view(data, utcnow())), 200, headers

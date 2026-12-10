@@ -75,5 +75,6 @@ window.WeatherCurrent = (() => {
 
   element("refresh-current").addEventListener("click", () => refresh(true));
   window.WeatherPrepared.subscribe(endpoint, render);
+  refresh();
   return {refresh};
 })();
