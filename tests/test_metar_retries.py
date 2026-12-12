@@ -49,7 +49,9 @@ def test_current_cutoff_is_independent_of_the_maps_and_persists(arrival_minute, 
     next_hour = HOUR + timedelta(hours=1)
     next_reports = metar_clouds.parse_reports(xml(*(xml_report(next_hour-timedelta(minutes=7), station)
                                                      for station in ("KMSP", "KFCM", "KMIC"))), next_hour)
-    batches = [{"reports": reports} for reports in (fresh("KFCM"), fresh("KMIC"), next_reports)]
+    arriving = fresh("KMIC")
+    arriving[0]["receiptTime"] = metar_clouds.iso(HOUR + timedelta(minutes=arrival_minute))
+    batches = [{"reports": reports} for reports in (fresh("KFCM"), arriving, next_reports)]
     with patch("app.get_reports", return_value=archive_rows) as seed, \
             patch("metar_history.fetch_history", side_effect=batches):
         collector.collect_metar_clouds(store, HOUR + timedelta(minutes=2))
@@ -103,10 +105,12 @@ def test_existing_history_backfills_an_outage_and_publishes_compact_current():
     assert response.status_code == 200 and all(row["available"] for row in response.json["history"])
 
 
-def test_late_57_speci_revises_current_and_clouds_after_initial_complete_average():
+@pytest.mark.parametrize("has_routine", [True, False])
+def test_57_speci_is_only_used_as_a_fallback_after_the_arrival_window(has_routine):
     station_ids = ("KMSP", "KFCM", "KMIC")
     routine = [xml_report(HOUR - timedelta(hours=i, minutes=7), station)
-               for i in range(4) for station in station_ids]
+               for i in range(4) for station in station_ids
+               if has_routine or station != "KFCM" or i > 0]
     previous = metar_clouds.snapshot(metar_clouds.parse_reports(xml(*routine), HOUR), HOUR)
     previous["currentHistory"] = metar_clouds.prepare_current_history(previous, {}, HOUR)
     store = Store()
@@ -124,15 +128,22 @@ def test_late_57_speci_revises_current_and_clouds_after_initial_complete_average
     now = HOUR + timedelta(minutes=2)
     with patch("app.download", side_effect=download):
         collector.collect_metar_clouds(store, now)
+        early = metar_clouds.current_hourly_view(store.read_json("live/metar-current.json"), now)
+        early_cloud = store.read_json(metar_clouds.LOOP_KEY)["history"][-1]
+        assert any(station["station"] == "KFCM" for station in early_cloud["stations"]) is has_routine
+        assert (early["history"][0]["hour"] == metar_clouds.iso(HOUR)) is has_routine
+        assert early["nextCheckAt"] == metar_clouds.iso(now + timedelta(minutes=2))
+        now = HOUR + timedelta(minutes=16)
+        collector.collect_metar_clouds(store, now)
     cloud = store.read_json(metar_clouds.LOOP_KEY)["history"][-1]
     chosen = next(station for station in cloud["stations"] if station["station"] == "KFCM")
-    assert chosen["reportType"] == "SPECI"
-    assert chosen["time"] == metar_clouds.iso(HOUR - timedelta(minutes=3))
-    assert chosen["layers"][0]["baseFtAGL"] == 1600
+    assert chosen["reportType"] == ("METAR" if has_routine else "SPECI")
+    assert chosen["time"] == metar_clouds.iso(HOUR - timedelta(minutes=7 if has_routine else 3))
+    if not has_routine:
+        assert chosen["layers"][0]["baseFtAGL"] == 1600
     after = metar_clouds.current_hourly_view(store.read_json("live/metar-current.json"), now)
     assert after["history"][0]["hour"] == metar_clouds.iso(HOUR)
-    assert after["history"][0]["wind"]["speedKnots"] == 11.3
-    assert after["nextCheckAt"] == metar_clouds.iso(now + timedelta(minutes=2))
+    assert after["history"][0]["wind"]["speedKnots"] == (10 if has_routine else 11.3)
 
 
 def test_entire_missing_hour_still_retries_after_20_and_preserves_saved_history():

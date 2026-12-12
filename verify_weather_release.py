@@ -104,7 +104,7 @@ def check_hourly(base, *, complete_current=False):
 
     data = json.loads(read(base, "/api/station-plots?view=loop"))
     assert data.get("loopVersion") == "prepared-hourly-loop-v1"
-    assert data.get("sourcePolicy") == "airport-official-50-through-00"
+    assert data.get("sourcePolicy") == "airport-prefer-53-official-50-through-00"
     assert not data.get("historyPending") and not data.get("stale")
     frames = data["history"]
     assert len(frames) == 4 and all(frame["stations"] for frame in frames)

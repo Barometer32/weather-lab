@@ -74,13 +74,13 @@ def test_empty_archive_hour_preserves_the_previous_canonical_object():
     assert store.writes == []
 
 
-def test_window_selects_newest_official_report_including_speci():
+def test_window_prefers_routine_53_and_keeps_an_official_speci_as_a_fallback():
     reports = [xml_report(HOUR-timedelta(minutes=m)) for m in [1, 7, 10, 11, 20]]
     reports += [xml_report(HOUR-timedelta(minutes=7), station="KSPE", kind="SPECI"),
                 xml_report(HOUR-timedelta(minutes=7), station="KHF1", kind="HFMETAR")]
     data = metar_clouds.snapshot(metar_clouds.parse_reports(xml(*reports), HOUR), HOUR)
     assert [row["station"] for row in data["stations"]] == ["KMSP", "KSPE"]
-    assert data["stations"][0]["time"] == metar_clouds.iso(HOUR-timedelta(minutes=1))
+    assert data["stations"][0]["time"] == metar_clouds.iso(HOUR-timedelta(minutes=7))
 
 
 @pytest.mark.parametrize("offset,expected", [(-11,False),(-10,True),(-1,True),(0,True),(1,False)])
@@ -88,7 +88,9 @@ def test_official_window_boundaries_apply_to_canonical_and_public_history(offset
     stamp = HOUR + timedelta(minutes=offset)
     rows = metar_clouds.parse_reports(xml(xml_report(stamp)), NOW)
     data = metar_clouds.snapshot(rows, NOW)
-    public = metar_clouds.current(data, NOW)
+    waiting = metar_clouds.current(data, NOW)
+    assert not waiting["stations"]
+    public = metar_clouds.current(data, HOUR + timedelta(minutes=15))
     assert bool(data["stations"]) is expected
     assert bool(public["stations"]) is expected
     if expected:

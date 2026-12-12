@@ -220,7 +220,14 @@ def official_report_hour(report, as_of):
 
 
 def official_report_rank(report):
-    return report["obsTime"], receipt_timestamp(report)
+    return primary_hourly_report(report), report["obsTime"], receipt_timestamp(report)
+
+
+def primary_hourly_report(report):
+    stamp = report.get("obsTime")
+    return (report.get("metarType") == "METAR"
+            and not str(report.get("rawOb", "")).lstrip().startswith("SPECI")
+            and isinstance(stamp, (int, float)) and stamp // 60 % 60 == 53)
 
 
 def hourly_snapshot(reports, target, as_of, *, mean_digits=1, official_window=False):
