@@ -12,6 +12,31 @@ The release validates service identities and existing schedule targets before bu
 
 After verifying the live website, the release removes verified obsolete Weather Lab schedules, unused Cloud Run revisions, and saved LAMP and NBM forecasts.
 
+## Return the December 12 East recovery deployment to Central
+
+Use a clean checkout of the migration commit in authenticated Cloud Shell. Keep
+the session open through the final verification.
+
+```bash
+python3 -Bu move_to_central.py
+```
+
+This one-time migration targets the known metar05 image by digest. It stops
+if East has a different release. Both Central services reuse their existing
+configuration and shared weather bucket. The five existing Central schedules
+keep their timing and identity. The script checks successful POST requests
+in the new collector revision, the website assets, 13 populated CURRENT rows,
+CLOUDS, both radar and satellite products, FORECAST and AIR Q.
+
+The custom URL can briefly be unavailable while its East mapping is released
+and recreated in Central. The script checks a unique public request in the
+Central revision logs. Handled failures trigger an attempt to restore the
+previous routes and job targets. The East services are retained. Reclaiming
+the domain is not guaranteed. If interrupted, use the direct URLs printed at
+startup and inspect both mappings before changing either. Running the script
+again after a successful move only verifies Central. The script leaves both
+the US image repository and the existing data bucket in place.
+
 ## Cleanup without deployment
 
 ```bash
