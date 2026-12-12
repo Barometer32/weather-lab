@@ -13,11 +13,13 @@ COVERS = {"CLR", "SKC", "FEW", "SCT", "BKN", "OVC", "VV", "NSC", "NCD", "CAVOK"}
 # KCFE is excluded from Weather Lab because of suspect recurring cloud reports.
 EXCLUDED_STATIONS = frozenset({"KCFE"})
 STATION_POLICY = "airport-exclude-kcfe-v1"
-SOURCE_POLICY = "airport-prefer-53-official-50-through-00"
+SOURCE_POLICY = "airport-prefer-53-50-through-00-fallback-05"
 LOOP_KEY = "live/metar-loop.json"
 LOOP_VERSION = "prepared-hourly-loop-v1"
 CURRENT_HOURS = 13
-CURRENT_GRACE = timedelta(minutes=15)
+FALLBACK_MINUTE = 5
+CURRENT_GRACE = timedelta(minutes=FALLBACK_MINUTE)
+METAR_COLLECT_SCHEDULE = f"0-58/2,{FALLBACK_MINUTE} * * * *"
 CURRENT_SNAPSHOT = "metar-current"
 
 
@@ -348,6 +350,9 @@ def current_hourly_view(data, now):
     next_hour = target + timedelta(hours=1)
     if now < cutoff:
         next_check = min(now + timedelta(minutes=2), cutoff)
+    elif latest != target and now < cutoff + timedelta(minutes=1):
+        # The scheduled collector may still be publishing the :05 snapshot.
+        next_check = now + timedelta(seconds=15)
     elif latest != target or any(not row["available"] for row in history):
         next_check = min(now + timedelta(minutes=2), next_hour)
     else:

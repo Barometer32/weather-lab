@@ -38,7 +38,7 @@ def test_hour_is_revisited_every_two_minutes_including_after_20():
     assert len(store.data['live/metar-clouds.json']['history'])==12
 
 
-@pytest.mark.parametrize("arrival_minute,accepted", [(14, True), (16, False)])
+@pytest.mark.parametrize("arrival_minute,accepted", [(4, True), (6, False)])
 def test_current_cutoff_is_independent_of_the_maps_and_persists(arrival_minute, accepted):
     store = saved_store()
     last_complete = HOUR - timedelta(hours=1)
@@ -56,14 +56,14 @@ def test_current_cutoff_is_independent_of_the_maps_and_persists(arrival_minute, 
             patch("metar_history.fetch_history", side_effect=batches):
         collector.collect_metar_clouds(store, HOUR + timedelta(minutes=2))
         initial = store.data["live/metar-clouds.json"]
-        waiting = metar_clouds.current_hourly_view(initial, HOUR + timedelta(minutes=14))
-        assert waiting["pending"] and waiting["nextCheckAt"] == metar_clouds.iso(HOUR + timedelta(minutes=15))
+        waiting = metar_clouds.current_hourly_view(initial, HOUR + timedelta(minutes=4))
+        assert waiting["pending"] and waiting["nextCheckAt"] == metar_clouds.iso(HOUR + timedelta(minutes=5))
         assert waiting["history"][0]["hour"] == metar_clouds.iso(last_complete)
         assert waiting["history"][-1]["hour"] == metar_clouds.iso(oldest)
         assert waiting["history"][-1]["available"]
         collector.collect_metar_clouds(store, HOUR + timedelta(minutes=arrival_minute))
         saved = store.data["live/metar-clouds.json"]
-        current = metar_clouds.current_hourly_view(saved, HOUR + timedelta(minutes=16))
+        current = metar_clouds.current_hourly_view(saved, HOUR + timedelta(minutes=6))
         assert not current["pending"] and current["history"][0]["available"]
         assert current["history"][0]["hour"] == metar_clouds.iso(HOUR if accepted else last_complete)
         if not accepted:
@@ -74,7 +74,7 @@ def test_current_cutoff_is_independent_of_the_maps_and_persists(arrival_minute, 
         assert next_view["history"][0]["hour"] == metar_clouds.iso(next_hour)
         assert next_view["history"][1]["hour"] == metar_clouds.iso(HOUR)
         assert next_view["history"][1]["available"]
-    assert seed.call_count == 3  # Historic gaps are retried on later collector runs.
+    assert seed.call_count == 2  # Backfill remains throttled across adjacent checks.
 
 
 def test_existing_history_backfills_an_outage_and_publishes_compact_current():
@@ -125,15 +125,18 @@ def test_57_speci_is_only_used_as_a_fallback_after_the_arrival_window(has_routin
             return xml(*routine, off_hour)
         return xml(*routine, special, off_hour)
 
-    now = HOUR + timedelta(minutes=2)
+    now = HOUR + timedelta(minutes=4)
     with patch("app.download", side_effect=download):
         collector.collect_metar_clouds(store, now)
         early = metar_clouds.current_hourly_view(store.read_json("live/metar-current.json"), now)
         early_cloud = store.read_json(metar_clouds.LOOP_KEY)["history"][-1]
         assert any(station["station"] == "KFCM" for station in early_cloud["stations"]) is has_routine
         assert (early["history"][0]["hour"] == metar_clouds.iso(HOUR)) is has_routine
-        assert early["nextCheckAt"] == metar_clouds.iso(now + timedelta(minutes=2))
-        now = HOUR + timedelta(minutes=16)
+        assert early["nextCheckAt"] == metar_clouds.iso(HOUR + timedelta(minutes=5))
+        now = HOUR + timedelta(minutes=5)
+        starting = metar_clouds.current_hourly_view(store.read_json("live/metar-current.json"), now)
+        if not has_routine:
+            assert starting["nextCheckAt"] == metar_clouds.iso(now + timedelta(seconds=15))
         collector.collect_metar_clouds(store, now)
     cloud = store.read_json(metar_clouds.LOOP_KEY)["history"][-1]
     chosen = next(station for station in cloud["stations"] if station["station"] == "KFCM")

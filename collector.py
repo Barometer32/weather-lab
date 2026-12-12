@@ -109,7 +109,7 @@ def collect_satellite(store, now):
 
 
 def collect_metar_clouds(store, now):
-    from metar_clouds import (CURRENT_HOURS, CURRENT_SNAPSHOT, STATION_POLICY, SOURCE_POLICY, LOOP_KEY,
+    from metar_clouds import (CURRENT_HOURS, CURRENT_SNAPSHOT, FALLBACK_MINUTE, STATION_POLICY, SOURCE_POLICY, LOOP_KEY,
                               collect, prepare_current_history, prepared_loop, ready_plot_frames)
     previous = store.read_json("live/metar-clouds.json") or {}
     current_key = f"live/{CURRENT_SNAPSHOT}.json"
@@ -125,9 +125,11 @@ def collect_metar_clouds(store, now):
              and previous.get("stationPolicy") == STATION_POLICY
              and bool(ready_plot_frames(previous.get("history", [])[-4:])))
     if ready:
-        # Check every two minutes, including later corrections after :20.
-        # Duplicate requests in the same check slot reuse the prepared result.
-        slot = now.replace(minute=(now.minute//2)*2, second=0, microsecond=0)
+        # Keep the :05 fallback check distinct from the preceding :04 run.
+        minute = (now.minute // 2) * 2
+        if minute < FALLBACK_MINUTE <= now.minute:
+            minute = FALLBACK_MINUTE
+        slot = now.replace(minute=minute, second=0, microsecond=0)
         try:
             checked = datetime.fromisoformat(previous["checkedAt"].replace("Z", "+00:00"))
         except (KeyError, TypeError, ValueError):

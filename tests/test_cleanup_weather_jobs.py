@@ -77,7 +77,7 @@ def test_cleanup_preview_never_mutates_and_changed_candidate_stops_apply():
 def test_current_configuration_preserves_noncurrent_schedules_and_no_rollbacks():
     rows=required();rows[0]['state']='PAUSED';rows[0]['schedule']='*/15 * * * *'
     commands=configure(rows,COLLECTOR)
-    assert any('--schedule=*/2 * * * *' in c for c in commands)
+    assert any('--schedule=0-58/2,5 * * * *' in c for c in commands)
     assert any(c[1:4]==['scheduler','jobs','resume'] for c in commands)
     assert not any(c[3] in ('delete','pause') for c in commands)
 
