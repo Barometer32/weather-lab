@@ -20,7 +20,7 @@ def test_current_default_passes_release_layout_check():
     assert 'id="metar-notice"' not in html
 
 
-def test_current_uses_only_complete_three_station_routine_averages():
+def test_current_includes_an_official_speci_in_the_three_station_average():
     now = datetime(2026, 12, 8, 20, 4, tzinfo=timezone.utc)
     hour = now.replace(minute=0)
     history = []
@@ -45,9 +45,9 @@ def test_current_uses_only_complete_three_station_routine_averages():
     download.assert_not_called()
     rows = response.json["history"]
     assert len(rows) == 13
-    assert [row["hour"] for row in rows[:11]] == [frame["hour"] for frame in history[1:]]
-    assert response.json["pending"] and response.json["nextCheckAt"] == app.iso(now + timedelta(minutes=2))
-    assert rows[-1]["hour"] == app.iso(hour - timedelta(hours=13))
+    assert [row["hour"] for row in rows[:12]] == [frame["hour"] for frame in history]
+    assert not response.json["pending"] and response.json["nextCheckAt"] == app.iso(now + timedelta(minutes=2))
+    assert rows[-1]["hour"] == app.iso(hour - timedelta(hours=12))
     assert rows[0]["available"] and rows[0]["tempF"] == 41 and rows[0]["dewpointF"] == 32
     wind = rows[0]["wind"]
     assert wind["speedMph"] == 9.206 and wind["speedCount"] == 3

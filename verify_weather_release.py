@@ -1,6 +1,6 @@
 """Verify prepared weather products and the Upper Midwest maps."""
 import argparse
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import re
 import time
@@ -104,19 +104,21 @@ def check_hourly(base, *, complete_current=False):
 
     data = json.loads(read(base, "/api/station-plots?view=loop"))
     assert data.get("loopVersion") == "prepared-hourly-loop-v1"
+    assert data.get("sourcePolicy") == "airport-official-50-through-00"
     assert not data.get("historyPending") and not data.get("stale")
     frames = data["history"]
     assert len(frames) == 4 and all(frame["stations"] for frame in frames)
     hours = [datetime.fromisoformat(frame["hour"].replace("Z", "+00:00")) for frame in frames]
     assert all((b - a).total_seconds() == 3600 for a, b in zip(hours, hours[1:]))
     for frame in frames:
+        hour = datetime.fromisoformat(frame["hour"].replace("Z", "+00:00"))
         stations = frame["stations"]
         assert len({station["station"] for station in stations}) == len(stations)
         assert any(station.get("tempF") is not None for station in stations)
         for station in stations:
-            assert station["station"] not in ("METRO", "AVG-METRO") and station["reportType"] == "METAR"
+            assert station["station"] not in ("METRO", "AVG-METRO") and station["reportType"] in ("METAR", "SPECI")
             stamp = datetime.fromisoformat(station["time"].replace("Z", "+00:00"))
-            assert 45 <= stamp.minute <= 59
+            assert hour - timedelta(minutes=10) <= stamp <= hour
     assert any(s.get("layers") for frame in frames for s in frame["stations"]), "No CLOUDS reports are ready"
     print("Verified CLOUDS: four consecutive hours with independent airport reports.")
 

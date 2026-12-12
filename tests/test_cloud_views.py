@@ -167,7 +167,7 @@ class HourlyCloudTests(unittest.TestCase):
         self.assertEqual(len(response.json['history']),4)
         self.assertTrue(all([r['station'] for r in f['stations']]==['KAAA'] for f in response.json['history']))
 
-    def test_exactly_twelve_hours_and_same_routine_rule_as_main_observations(self):
+    def test_exactly_twelve_hours_with_routine_reports(self):
         items=[self.report(7+60*i) for i in range(13)]
         data=snapshot(self.rows(*items),NOW)
         self.assertEqual(len(data['history']),12)
@@ -177,14 +177,14 @@ class HourlyCloudTests(unittest.TestCase):
         core=[{'icaoId':'KMSP','metarType':'METAR','obsTime':(NOW-timedelta(minutes=7+60*i)).timestamp()} for i in range(13)]
         self.assertEqual([h['hour'] for h in data['history']],list(reversed([h['hour'] for h in weather.observations(core,NOW)['history']])))
 
-    def test_prefers_53_and_correction_receipt_excludes_speci_future_and_off_hour(self):
-        items=[self.report(6,cloud='<sky_condition sky_cover="BKN" cloud_base_ft_agl="6000"/>'),
-               self.report(7), self.report(7,cloud='<sky_condition sky_cover="OVC" cloud_base_ft_agl="9000"/>',extra='<receipt_time>2026-10-10T01:55:00Z</receipt_time>'),
-               self.report(5,kind='SPECI'), self.report(7,raw='SPECI KAAA OVC001'),
+    def test_newest_observation_and_receipt_win_over_off_hour_and_future_reports(self):
+        items=[self.report(7), self.report(3,kind='SPECI',cloud='<sky_condition sky_cover="BKN" cloud_base_ft_agl="6000"/>'),
+               self.report(3,kind='SPECI',cloud='<sky_condition sky_cover="OVC" cloud_base_ft_agl="9000"/>',extra='<receipt_time>2026-10-10T01:59:00Z</receipt_time>'),
                self.report(30,station='KOFF'),metar('KFUT',stamp=(NOW+timedelta(minutes=53)).isoformat())]
         data=snapshot(self.rows(*items),NOW)
         self.assertEqual([r['station'] for r in data['stations']],['KAAA'])
         self.assertEqual(data['stations'][0]['layers'][0]['baseFtAGL'],9000)
+        self.assertEqual(data['stations'][0]['reportType'],'SPECI')
 
     def test_closest_minute_fallback_is_labeled_following_hour(self):
         data=snapshot(self.rows(self.report(10),self.report(5,cloud='<sky_condition sky_cover="SCT" cloud_base_ft_agl="3000"/>')),NOW)
@@ -217,7 +217,7 @@ class HourlyCloudTests(unittest.TestCase):
             urls.append(url)
             return xml(metar(stamp=(NOW+timedelta(minutes=53)).isoformat()))
         data=collect(fetch,NOW+timedelta(hours=1),previous)
-        self.assertEqual(len(urls),1)
+        self.assertEqual(len(urls),2)
         self.assertTrue(urls[0].endswith('metars.cache.xml.gz') or 'hours=2' in urls[0])
         self.assertTrue(urls[0].endswith('metars.cache.xml.gz') or 'ids=KAAA' in urls[0])
         self.assertEqual(len(data['history']),12)
@@ -225,10 +225,10 @@ class HourlyCloudTests(unittest.TestCase):
         self.assertEqual(data['history'][-1]['hour'],'2026-10-10T03:00:00Z')
         self.assertEqual(data['collectionMode'],'official-hourly-archive')
 
-    def test_bulk_speci_does_not_replace_a_saved_routine_report(self):
+    def test_newer_near_hour_speci_replaces_a_saved_routine_report(self):
         previous=snapshot(self.rows(self.report()),NOW)
         data=collect(lambda url:xml(self.report(5,kind='SPECI')),NOW,previous)
-        self.assertEqual(data['stations'][0]['time'],'2026-10-10T01:53:00Z')
+        self.assertEqual(data['stations'][0]['time'],'2026-10-10T01:55:00Z')
 
     def test_empty_new_store_builds_hourly_history_without_extra_source_calls(self):
         data=collect(lambda url:xml(self.report()),NOW)

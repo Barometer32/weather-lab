@@ -74,21 +74,21 @@ def test_empty_archive_hour_preserves_the_previous_canonical_object():
     assert store.writes == []
 
 
-def test_window_and_official_report_filter_selects_closest_to_53():
+def test_window_selects_newest_official_report_including_speci():
     reports = [xml_report(HOUR-timedelta(minutes=m)) for m in [1, 7, 10, 11, 20]]
     reports += [xml_report(HOUR-timedelta(minutes=7), station="KSPE", kind="SPECI"),
                 xml_report(HOUR-timedelta(minutes=7), station="KHF1", kind="HFMETAR")]
     data = metar_clouds.snapshot(metar_clouds.parse_reports(xml(*reports), HOUR), HOUR)
-    assert [row["station"] for row in data["stations"]] == ["KMSP"]
-    assert data["stations"][0]["time"] == metar_clouds.iso(HOUR-timedelta(minutes=7))
+    assert [row["station"] for row in data["stations"]] == ["KMSP", "KSPE"]
+    assert data["stations"][0]["time"] == metar_clouds.iso(HOUR-timedelta(minutes=1))
 
 
-@pytest.mark.parametrize("minute,expected", [(44,False),(45,True),(49,True),(50,True),(59,True),(0,False)])
-def test_widened_window_boundaries_apply_to_canonical_and_public_history(minute, expected):
-    stamp = (HOUR-timedelta(hours=1)).replace(minute=minute)
-    rows = metar_clouds.parse_reports(xml(xml_report(stamp)), HOUR)
-    data = metar_clouds.snapshot(rows, HOUR)
-    public = metar_clouds.current(data, HOUR)
+@pytest.mark.parametrize("offset,expected", [(-11,False),(-10,True),(-1,True),(0,True),(1,False)])
+def test_official_window_boundaries_apply_to_canonical_and_public_history(offset, expected):
+    stamp = HOUR + timedelta(minutes=offset)
+    rows = metar_clouds.parse_reports(xml(xml_report(stamp)), NOW)
+    data = metar_clouds.snapshot(rows, NOW)
+    public = metar_clouds.current(data, NOW)
     assert bool(data["stations"]) is expected
     assert bool(public["stations"]) is expected
     if expected:
@@ -96,16 +96,16 @@ def test_widened_window_boundaries_apply_to_canonical_and_public_history(minute,
         assert len(data["history"]) == 12
 
 
-def test_earlier_report_fills_missing_station_without_replacing_preferred_53():
-    stamps = [HOUR-timedelta(minutes=m) for m in [15,11,7]]
+def test_earliest_eligible_report_fills_missing_station_without_replacing_newer_one():
+    stamps = [HOUR-timedelta(minutes=m) for m in [10,9,7]]
     rows = metar_clouds.parse_reports(xml(*(xml_report(t) for t in stamps),
         xml_report(stamps[0], station="KFCM"),
         xml_report(stamps[0], station="KSPE", kind="SPECI"),
         xml_report(stamps[0], station="KHF1", kind="HFMETAR")), HOUR)
     result = {r["station"]: r for r in metar_clouds.snapshot(rows, HOUR)["stations"]}
-    assert set(result) == {"KMSP","KFCM"}
+    assert set(result) == {"KMSP","KFCM","KSPE"}
     assert result["KMSP"]["time"] == metar_clouds.iso(HOUR-timedelta(minutes=7))
-    assert result["KFCM"]["time"] == metar_clouds.iso(HOUR-timedelta(minutes=15))
+    assert result["KFCM"]["time"] == metar_clouds.iso(HOUR-timedelta(minutes=10))
 
 
 def test_archive_discovery_batches_split_at_the_noaa_cap():

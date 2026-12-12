@@ -3,8 +3,8 @@
 Run in an authenticated environment with WEATHER_DATA_BUCKET set. NOAA caps
 queries at 400 reports; recursively split explicit station batches instead of
 accepting a truncated archive. Discover regional airport IDs from NOAA station
-metadata; bbox queries can omit stations even below the cap. Routine reports
-from :45–:59 are selected using the same hourly parser.
+metadata; bbox queries can omit stations even below the cap. Official reports
+from :50 through :00 are selected using the same hourly parser.
 """
 import argparse
 from datetime import datetime, timezone
@@ -24,6 +24,14 @@ SOURCE = "NOAA Aviation Weather Center"
 ARCHIVE_URL = "https://aviationweather.gov/api/data/metar"
 RESULT_LIMIT = 400
 STATIONS_URL = "https://aviationweather.gov/data/cache/stations.cache.json.gz"
+
+
+def fetch_metro_reports(download, now):
+    # The bulk cache only carries the last report from each airport. A
+    # subsequent off-hour SPECI can hide a just-delivered near-hour report.
+    params = {"ids": ",".join(weather.STATIONS), "format": "xml", "hours": 2}
+    xml = download(ARCHIVE_URL+"?"+urlencode(params))
+    return metar_clouds.parse_reports(xml, now, hours=2) if xml else []
 
 
 def regional_station_ids(download):
@@ -138,7 +146,7 @@ def publish_history(archive, store, now):
     retained = [row for frame in previous.get("history", [])
                 for row in frame.get("stations", []) if metar_clouds.in_region(row)]
     rows = [row for row in retained+archive["reports"]
-            if datetime.fromisoformat(row["time"].replace("Z", "+00:00")) < target]
+            if datetime.fromisoformat(row["time"].replace("Z", "+00:00")) <= target]
     data = metar_clouds.snapshot(rows, target, metar_clouds.iso(now))
     missing = [frame["hour"] for frame in data["history"] if not frame["stations"]]
     if missing:

@@ -85,7 +85,8 @@ window.WeatherMetars = (() => {
       if(!cached){
         const plot=model.singleStationModel(station,"clouds");
         const popup=node("div");popup.className="cloud-popup";
-        popup.append(node("strong",station.station),node("p",station.time?time.format(new Date(station.time)):"Report time unavailable"));
+        popup.append(node("strong",station.station),node("p",station.time
+          ? `${station.reportType || "METAR"} · ${time.format(new Date(station.time))}` : "Report time unavailable"));
         for(const [label,value] of [["Temperature",station.tempF],["Dewpoint",station.dewpointF]]){
           popup.append(node("p",`${label}: ${Number.isFinite(value)?value.toFixed(1)+"°F":"unavailable"}`));
         }
@@ -103,7 +104,7 @@ window.WeatherMetars = (() => {
         existing.marker.setIcon(cached.icon).setLatLng([station.lat,station.lon]).setPopupContent(cached.popup);
         existing.station=station;
       }else{
-        const marker=L.marker([station.lat,station.lon],{icon:cached.icon,title:`${station.station} · METAR`,keyboard:true}).bindPopup(cached.popup).addTo(markers);
+        const marker=L.marker([station.lat,station.lon],{icon:cached.icon,title:`${station.station} · ${station.reportType || "METAR"}`,keyboard:true}).bindPopup(cached.popup).addTo(markers);
         active.set(station.station,{marker,station});
       }
     }

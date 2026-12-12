@@ -13,6 +13,7 @@ COVERS = {"CLR", "SKC", "FEW", "SCT", "BKN", "OVC", "VV", "NSC", "NCD", "CAVOK"}
 # KCFE is excluded from Weather Lab because of suspect recurring cloud reports.
 EXCLUDED_STATIONS = frozenset({"KCFE"})
 STATION_POLICY = "airport-exclude-kcfe-v1"
+SOURCE_POLICY = "airport-official-50-through-00"
 LOOP_KEY = "live/metar-loop.json"
 LOOP_VERSION = "prepared-hourly-loop-v1"
 CURRENT_HOURS = 13
@@ -138,8 +139,7 @@ def iso(moment):
 
 
 def snapshot(rows, now, checked_at=None):
-    # Reuse the main observations' exact selection and correction tie breakers.
-    from app import routine_hour, receipt_timestamp
+    from app import official_report_hour, official_report_rank
     chosen = {}
     latest = now.replace(minute=0, second=0, microsecond=0)
     for row in rows:
@@ -150,14 +150,13 @@ def snapshot(rows, now, checked_at=None):
             continue
         report = {"metarType": row["reportType"], "obsTime": stamp.timestamp(), "rawOb": row.get("rawOb", ""),
                   "receiptTime": row.get("receiptTime", "")}
-        hour = routine_hour(report, now)
+        hour = official_report_hour(report, now)
         if hour is None:
             continue
         latest = max(latest, hour)
-        rank = (abs((stamp-(hour-timedelta(minutes=7))).total_seconds()),
-                -stamp.timestamp(), -receipt_timestamp(report))
+        rank = official_report_rank(report)
         key = (iso(hour), row["station"])
-        if key not in chosen or rank <= chosen[key][0]:
+        if key not in chosen or rank >= chosen[key][0]:
             chosen[key] = (rank, cloud_summary(row))
     history = []
     for i in reversed(range(12)):
@@ -165,7 +164,8 @@ def snapshot(rows, now, checked_at=None):
         stations = sorted((item[1] for (label, _), item in chosen.items() if label == hour),
                           key=lambda row: row["station"])
         history.append({"hour": hour, "stations": stations})
-    return {"version": 3, "coverage": "upper-midwest", "mode": "routine-hourly", "stationPolicy": STATION_POLICY, "history": history, "stations": history[-1]["stations"],
+    return {"version": 3, "coverage": "upper-midwest", "mode": "official-hourly", "stationPolicy": STATION_POLICY,
+            "sourcePolicy": SOURCE_POLICY, "history": history, "stations": history[-1]["stations"],
             "bounds": BOUNDS, "heightUnit": "feet AGL", "checkedAt": checked_at or iso(now),
             "source": "NOAA Aviation Weather Center", "sourceUrl": "https://aviationweather.gov/data/api/"}
 
@@ -197,7 +197,7 @@ def prepared_loop(data):
             "wind", "layers", "skyCover", "network", "source")
     return {**{key: data[key] for key in ("bounds", "checkedAt", "coverage", "heightUnit", "mode",
                                         "source", "sourceUrl", "stationPolicy", "version") if key in data},
-            "loopVersion": LOOP_VERSION, "sourcePolicy": "airport-routine-only",
+            "loopVersion": LOOP_VERSION, "sourcePolicy": SOURCE_POLICY,
             "historyPending": False,
             "history": [{"hour": frame["hour"], "airportCount": len(frame["stations"]),
                          "stations": [{key: row[key] for key in keys if key in row}
@@ -218,7 +218,7 @@ def current(data, now):
     requested = target
     if available:
         target = max(available)
-    rows = [row for row in rows if datetime.fromisoformat(row["time"].replace("Z", "+00:00")) < target]
+    rows = [row for row in rows if datetime.fromisoformat(row["time"].replace("Z", "+00:00")) <= target]
     result = snapshot(rows, target, data["checkedAt"])
     for frame in result["history"]:
         frame["metro"] = metro_report(frame["stations"], target, frame["hour"])
@@ -244,7 +244,7 @@ def metro_report(rows, now, hour):
     reports = [{**row, "icaoId": row["station"], "metarType": row["reportType"],
                 "obsTime": datetime.fromisoformat(row["time"].replace("Z", "+00:00")).timestamp()}
                for row in rows if row["station"] in STATIONS]
-    data = hourly_snapshot(reports, datetime.fromisoformat(hour.replace("Z", "+00:00")), now)
+    data = hourly_snapshot(reports, datetime.fromisoformat(hour.replace("Z", "+00:00")), now, official_window=True)
     available = data["qa"]["allStationsUsed"]
     stamps = sorted(s["observedAt"] for s in data["stations"] if s["observedAt"])
     lat, lon = metro_position()
@@ -293,16 +293,18 @@ def prepare_current_history(data, previous, now, archive=()):
     reports = observation_reports(data)
     legacy = observation_reports(previous)
     historical = [*reports, *legacy, *archive]
+    policy_changed = data.get("sourcePolicy") == SOURCE_POLICY and previous.get("sourcePolicy") != SOURCE_POLICY
     # An incomplete current hour can leave the display one hour behind.
     slots.append(slots[-1] - timedelta(hours=1))
     for hour in slots:
         label = iso(hour)
-        if label in complete:
+        revising_current = hour == slots[0] and now < hour + CURRENT_GRACE
+        if label in complete and not (revising_current or policy_changed):
             continue
-        if hour < slots[0]:
+        if hour < slots[0] or policy_changed:
             candidates = historical
-        elif now < hour + CURRENT_GRACE:
-            candidates = reports
+        elif revising_current:
+            candidates = historical
         elif saved is None:
             candidates = legacy
         else:
@@ -310,7 +312,7 @@ def prepare_current_history(data, previous, now, archive=()):
         if hour == slots[0]:
             cutoff = (hour + CURRENT_GRACE).timestamp()
             candidates = [report for report in candidates if receipt_timestamp(report) <= cutoff]
-        result = hourly_snapshot(candidates, hour, now, mean_digits=3)
+        result = hourly_snapshot(candidates, hour, now, mean_digits=3, official_window=True)
         if result["qa"]["allStationsUsed"]:
             complete[label] = {key: result[key] for key in ("hour", "tempF", "dewpointF", "wind")}
             complete[label]["available"] = True
@@ -332,7 +334,7 @@ def current_hourly_view(data, now):
     cutoff = target + CURRENT_GRACE
     pending = latest != target and now < cutoff
     next_hour = target + timedelta(hours=1)
-    if pending:
+    if now < cutoff:
         next_check = min(now + timedelta(minutes=2), cutoff)
     elif not history or any(not row["available"] for row in history):
         next_check = min(now + timedelta(minutes=2), next_hour)
@@ -344,7 +346,7 @@ def current_hourly_view(data, now):
 
 def collect(download, now, previous=None):
     """Refresh recent hours; repair a missing viewer window after an outage."""
-    from metar_history import fetch_history
+    from metar_history import fetch_history, fetch_metro_reports
     previous = previous or {}
     target = now.replace(minute=0, second=0, microsecond=0)
     # Two hours suffice during steady operation. A shutdown or a new bucket
@@ -353,15 +355,20 @@ def collect(download, now, previous=None):
     # if the newest hour is still arriving. Never invent or copy missing hours.
     recent = ready_plot_frames(previous.get("history", [])[-4:])
     healthy = recent and recent[-1]["hour"] >= iso(target - timedelta(hours=1))
-    hours = 2 if healthy else 5
+    policy_changed = previous.get("sourcePolicy") != SOURCE_POLICY
+    hours = 2 if healthy and not policy_changed else 5
     retained = [row for frame in previous.get("history", [])
                 for row in frame.get("stations", []) if in_region(row)]
     data = None
-    if healthy:
+    if healthy and not policy_changed:
         try:
-            # One official bulk file is much faster than querying every airport
-            # archive batch. Keep the existing routine-report and readiness rules.
+            # The bulk file is much faster than querying every airport batch.
             rows = parse_reports(download(SOURCE_URL), now)
+            if now < target + CURRENT_GRACE:
+                try:
+                    rows.extend(fetch_metro_reports(download, now))
+                except (OSError, ValueError, ET.ParseError):
+                    pass
             candidate = snapshot(retained+rows, target, iso(now))
             fresh = snapshot(rows, target, iso(now))
             if fresh["stations"] and candidate["history"][-1]["hour"] == iso(target) and ready_plot_frames(candidate["history"][-4:]):
@@ -374,7 +381,7 @@ def collect(download, now, previous=None):
         archive = fetch_history(download, now, hours=hours)
         data = snapshot(retained+archive["reports"], target, iso(now))
     if not data["stations"]:
-        raise ValueError("No routine METARs in the completed hour's :45–:59 window; previous data retained")
+        raise ValueError("No official airport reports in the completed hour's :50–:00 window; previous data retained")
     data["observationReports"] = observation_reports(data)
     data["collectionMode"] = "official-hourly-archive"
     data["collectionFeed"] = feed

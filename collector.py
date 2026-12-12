@@ -109,7 +109,7 @@ def collect_satellite(store, now):
 
 
 def collect_metar_clouds(store, now):
-    from metar_clouds import (CURRENT_HOURS, CURRENT_SNAPSHOT, STATION_POLICY, LOOP_KEY,
+    from metar_clouds import (CURRENT_HOURS, CURRENT_SNAPSHOT, STATION_POLICY, SOURCE_POLICY, LOOP_KEY,
                               collect, prepare_current_history, prepared_loop, ready_plot_frames)
     previous = store.read_json("live/metar-clouds.json") or {}
     current_key = f"live/{CURRENT_SNAPSHOT}.json"
@@ -120,6 +120,7 @@ def collect_metar_clouds(store, now):
 
     target = weather.iso(now.replace(minute=0, second=0, microsecond=0))
     ready = (previous and previous.get("collectionMode") == "official-hourly-archive"
+             and previous.get("sourcePolicy") == SOURCE_POLICY
              and previous.get("hourlyTarget") == target and previous.get("stations")
              and previous.get("stationPolicy") == STATION_POLICY
              and bool(ready_plot_frames(previous.get("history", [])[-4:])))

@@ -202,14 +202,37 @@ def routine_report_rank(report, target):
     return abs(report["obsTime"] - expected), -report["obsTime"], -receipt_timestamp(report)
 
 
-def hourly_snapshot(reports, target, as_of, *, mean_digits=1):
+def official_report_hour(report, as_of):
+    """Label official reports observed from :50 through the hour itself."""
+    raw = str(report.get("rawOb", "")).strip()
+    if report.get("metarType") not in ("METAR", "SPECI") or re.search(r"\bNIL\b", raw.partition(" RMK")[0]):
+        return None
+    stamp = report.get("obsTime")
+    if not valid_number(stamp, 0, as_of.timestamp()):
+        return None
+    observed = datetime.fromtimestamp(stamp, UTC)
+    hour = observed.replace(minute=0, second=0, microsecond=0)
+    if observed == hour:
+        return hour
+    if observed.minute >= 50:
+        return hour + timedelta(hours=1)
+    return None
+
+
+def official_report_rank(report):
+    return report["obsTime"], receipt_timestamp(report)
+
+
+def hourly_snapshot(reports, target, as_of, *, mean_digits=1, official_window=False):
     chosen = []
+    report_hour = official_report_hour if official_window else routine_hour
     for station in STATIONS:
         eligible = [r for r in reports if r.get("icaoId") == station
-                    and routine_hour(r, as_of) == target]
-        # Prefer :53, then newest report/correction receipt at the same timestamp.
+                    and report_hour(r, as_of) == target]
         if eligible:
-            chosen.append(metar_precision(min(eligible, key=lambda r: routine_report_rank(r, target))))
+            selected = (max(eligible, key=official_report_rank) if official_window else
+                        min(eligible, key=lambda r: routine_report_rank(r, target)))
+            chosen.append(metar_precision(selected))
     return summarize(chosen, target, mean_digits=mean_digits)
 
 
@@ -479,7 +502,7 @@ def satellite_api(product):
 
 @app.get("/api/station-plots")
 def station_plots_api():
-    from metar_clouds import current, ready_plot_frames, LOOP_VERSION
+    from metar_clouds import current, ready_plot_frames, LOOP_VERSION, SOURCE_POLICY
     try:
         now = utcnow()
         compact = request.args.get("view") == "loop"
@@ -504,7 +527,7 @@ def station_plots_api():
         if data is None:
             return jsonify(error="Hourly airport reports are being prepared."), 503
         result = current(data, now)
-        result["sourcePolicy"] = "airport-routine-only"
+        result["sourcePolicy"] = SOURCE_POLICY
         result["serverTime"] = iso(now)
         if compact:
             # Do not send the archive hours the interactive four-frame viewer never uses.

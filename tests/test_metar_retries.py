@@ -103,6 +103,38 @@ def test_existing_history_backfills_an_outage_and_publishes_compact_current():
     assert response.status_code == 200 and all(row["available"] for row in response.json["history"])
 
 
+def test_late_57_speci_revises_current_and_clouds_after_initial_complete_average():
+    station_ids = ("KMSP", "KFCM", "KMIC")
+    routine = [xml_report(HOUR - timedelta(hours=i, minutes=7), station)
+               for i in range(4) for station in station_ids]
+    previous = metar_clouds.snapshot(metar_clouds.parse_reports(xml(*routine), HOUR), HOUR)
+    previous["currentHistory"] = metar_clouds.prepare_current_history(previous, {}, HOUR)
+    store = Store()
+    store.write_json("live/metar-clouds.json", previous)
+    special = xml_report(HOUR - timedelta(minutes=3), "KFCM", kind="SPECI", layers=[("OVC", 1600)])
+    special = special.replace("<wind_speed_kt>10", "<wind_speed_kt>14")
+    special = special.replace("</METAR>", f"<receipt_time>{metar_clouds.iso(HOUR + timedelta(seconds=18))}</receipt_time></METAR>")
+    off_hour = xml_report(HOUR + timedelta(minutes=1), "KFCM", kind="SPECI")
+
+    def download(url):
+        if url == metar_clouds.SOURCE_URL:
+            return xml(*routine, off_hour)
+        return xml(*routine, special, off_hour)
+
+    now = HOUR + timedelta(minutes=2)
+    with patch("app.download", side_effect=download):
+        collector.collect_metar_clouds(store, now)
+    cloud = store.read_json(metar_clouds.LOOP_KEY)["history"][-1]
+    chosen = next(station for station in cloud["stations"] if station["station"] == "KFCM")
+    assert chosen["reportType"] == "SPECI"
+    assert chosen["time"] == metar_clouds.iso(HOUR - timedelta(minutes=3))
+    assert chosen["layers"][0]["baseFtAGL"] == 1600
+    after = metar_clouds.current_hourly_view(store.read_json("live/metar-current.json"), now)
+    assert after["history"][0]["hour"] == metar_clouds.iso(HOUR)
+    assert after["history"][0]["wind"]["speedKnots"] == 11.3
+    assert after["nextCheckAt"] == metar_clouds.iso(now + timedelta(minutes=2))
+
+
 def test_entire_missing_hour_still_retries_after_20_and_preserves_saved_history():
     store=saved_store();original=store.data['live/metar-clouds.json']
     with patch('metar_history.fetch_history',side_effect=TimeoutError('NOAA unavailable')) as source:

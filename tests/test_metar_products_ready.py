@@ -3,7 +3,7 @@ from unittest.mock import patch
 import os
 import app
 from test_realtime import MemoryStore
-from metar_clouds import snapshot
+from metar_clouds import snapshot, SOURCE_POLICY
 
 NOW=datetime(2026,10,24,18,5,tzinfo=timezone.utc)
 
@@ -30,7 +30,7 @@ def test_slim_station_payload_retains_four_products_and_actual_routine_report_ti
     assert value['tempF']==68. and value['dewpointF']==50.
     assert value['wind']['direction']==270 and value['layers'][0]['baseFtAGL']==2500
     assert 'rawOb' not in value and 'cloudLayers' not in value
-    assert response.json['sourcePolicy']=='airport-routine-only' and 'metro' not in response.json
+    assert response.json['sourcePolicy']==SOURCE_POLICY and 'metro' not in response.json
     source.assert_not_called()
 
 
@@ -64,7 +64,7 @@ def test_startup_requests_only_four_usable_hours_without_waiting_on_noaa():
     assert len(full['history']) == 12
     assert compact['history'] == full['history'][-5:-1]
     assert 'stations' not in compact
-    assert compact['sourcePolicy'] == 'airport-routine-only'
+    assert compact['sourcePolicy'] == SOURCE_POLICY
     source.assert_not_called()
 
 
