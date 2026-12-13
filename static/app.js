@@ -146,17 +146,28 @@ async function loadRadar(force = false) {
     }
   }
 }
-let forecastBusy = false, forecastData, forecastError;
+let forecastBusy = false, forecastData, forecastError, forecastExpiry;
 function renderForecast() {
+  clearTimeout(forecastExpiry);
   if (!forecastData) return;
   const data = forecastData;
-  const now = Date.now();
+  const now = window.WeatherSun?.now?.() ?? Date.now();
   const periods = data.periods.filter(p => Date.parse(p.endTime) > now);
-  $("forecast-updated").textContent = data.updatedAt
-    ? `${data._savedCopy ? "Saved · " : ""}NWS updated ${fullTime.format(new Date(data.updatedAt))} · Central time`
-    : "National Weather Service · Central time";
-  $("forecast-status").hidden = !forecastError && periods.length > 0;
-  $("forecast-status").textContent = forecastError ? `${forecastError} Any displayed forecast is from the previous successful refresh.` : "No current forecast periods remain. Please refresh.";
+  if (periods.length && !document.hidden && !$("forecast").hidden) {
+    forecastExpiry = setTimeout(() => {
+      if (!document.hidden && !$("forecast").hidden) loadForecast(true);
+    }, Date.parse(periods[0].endTime) - now);
+  }
+  const checked = Date.parse(data.checkedAt);
+  const delayed = data.stale || now - checked > 15 * 60_000;
+  const issued = data.updatedAt ? "NWS issued " + fullTime.format(new Date(data.updatedAt)) : "National Weather Service";
+  const checkedLabel = Number.isFinite(checked) ? " · Checked " +
+    (delayed ? fullTime : central).format(new Date(checked)) : "";
+  $("forecast-updated").textContent = (data._savedCopy ? "Saved · " : "") + issued + checkedLabel;
+  const warning = forecastError || (delayed ? "Background forecast checks are delayed." : "");
+  $("forecast-status").hidden = !warning && periods.length > 0;
+  $("forecast-status").textContent = periods.length === 0 ? "No current forecast periods remain. Please refresh." :
+    warning ? warning + " Showing the last available forecast." : "";
   $("forecast-periods").replaceChildren();
   periods.forEach(period => {
     const row = document.createElement("article"); row.className = "forecast-row";
@@ -178,16 +189,34 @@ function renderForecast() {
     row.append(heading, detail); $("forecast-periods").append(row);
   });
 }
+function acceptForecast(data) {
+  forecastData = data;
+  forecastError = null;
+  if (!$("forecast").hidden) renderForecast();
+}
 async function loadForecast(force = false) {
+  // Repaint before awaiting anything. A suspended tab can have a pending fetch
+  // and a day/night boundary may have passed while its timers were stopped.
+  renderForecast();
   if (forecastBusy) return;
-  forecastBusy = true; $("refresh-forecast").disabled = true;
+  forecastBusy = true;
+  $("refresh-forecast").disabled = true;
   try {
-    forecastData = await window.WeatherPrepared.read("/api/forecast",{force}); forecastError = forecastData.stale ? "Background forecast updates are delayed." : null; renderForecast();
+    const data = await window.WeatherPrepared.read("/api/forecast", {force});
+    // A subscription can already have delivered the fresh network response.
+    if (data !== forecastData && (!data._savedCopy || !forecastData ||
+        Date.parse(data.checkedAt) > Date.parse(forecastData.checkedAt))) acceptForecast(data);
   } catch (error) {
-    forecastError = error.message; renderForecast();
-    $("forecast-status").hidden = false;
-    $("forecast-status").textContent = `${error.message} Any displayed forecast is from the previous successful refresh.`;
-  } finally { forecastBusy = false; $("refresh-forecast").disabled = false; }
+    forecastError = error.message;
+    if (forecastData) renderForecast();
+    else {
+      $("forecast-status").hidden = false;
+      $("forecast-status").textContent = forecastError;
+    }
+  } finally {
+    forecastBusy = false;
+    $("refresh-forecast").disabled = false;
+  }
 }
 
 let satelliteMap, satelliteFrames = [], satelliteOverlays = [], satelliteBoundaries = [], satelliteIndex = 0;
@@ -315,7 +344,7 @@ function selectTab(id) {
   if(id === "current") window.WeatherCurrent?.refresh();
   window.WeatherMetars?.select(id);
   if(id === "radar") { loadRadar(); setTimeout(()=>map && map.invalidateSize(),0); } else { ++radarRequest; radarBusy=false; $("refresh-radar").disabled=false; }
-  if(id === "forecast") { renderForecast(); loadForecast(); }
+  if(id === "forecast") loadForecast();
   window.WeatherAirQuality?.select(id);
   if(id === "satellite") { loadSatellite(); setTimeout(()=>satelliteMap && satelliteMap.invalidateSize(),0); } else { ++satelliteRequest; satelliteBusy = false; $("refresh-satellite").disabled = false; }
 }
@@ -352,9 +381,13 @@ setTimeout(()=>window.WeatherPrepared.prime(),0);
 setInterval(()=>{if(!document.hidden&&!$("radar").hidden)loadRadar();},30000);
 setInterval(()=>{if(!document.hidden&&!$("satellite").hidden)loadSatellite();},60000);
 
-setInterval(()=>{if(!document.hidden&&!$("forecast").hidden)loadForecast();},300000);
-
-setInterval(()=>{if(!document.hidden&&!$("forecast").hidden)renderForecast();},30000);
+// Refresh the small prepared snapshot only while FORECAST is in view.
+function refreshVisibleForecast() {
+  if (!document.hidden && !$("forecast").hidden) loadForecast(true);
+}
+setInterval(refreshVisibleForecast, 60000);
+window.addEventListener("focus", refreshVisibleForecast);
+window.addEventListener("online", refreshVisibleForecast);
 
 $("refresh-satellite").addEventListener("click",()=>loadSatellite(true));
 $("satellite-product").addEventListener("change",()=>loadSatellite(true));
@@ -376,7 +409,7 @@ document.addEventListener("visibilitychange",()=>{
     if (!$("air-quality").hidden) window.WeatherAirQuality?.select("air-quality");
     if (!$("radar").hidden) loadRadar();
     if (!$("satellite").hidden) loadSatellite();
-    if (!$("forecast").hidden) loadForecast();
+    refreshVisibleForecast();
     window.WeatherPrepared.prime();
   }
 });
@@ -391,7 +424,7 @@ for(const product of ["base","composite"]){
 for(const product of ["truecolor","ntmicro"])window.WeatherPrepared.subscribe(`/api/satellite/${product}`,()=>{
   if(!$("satellite").hidden&&$("satellite-product").value===product){if(satelliteBusy)satelliteQueued=true;else loadSatellite();}
 });
-window.WeatherPrepared.subscribe("/api/forecast",data=>{forecastData=data;forecastError=data.stale?"Background forecast updates are delayed.":null;if(!$("forecast").hidden)renderForecast();});
+window.WeatherPrepared.subscribe("/api/forecast", acceptForecast);
 window.addEventListener("weather-layout-resize",()=>{
   if(!$("radar").hidden)map?.invalidateSize({pan:false});
   if(!$("satellite").hidden)satelliteMap?.invalidateSize({pan:false});

@@ -23,6 +23,15 @@ const flush=()=>new Promise(r=>setImmediate(r));
  assert.ok(deleted.includes('/api/mesonet')&&deleted.includes('/api/rtmetar'),'retired station snapshots are cleared');
  await assert.rejects(c.api.read('/api/rtmetar'),/Unknown prepared/);
  await assert.rejects(c.api.read('/api/mesonet'),/Unknown prepared/);
+ let attempts=0;
+ const timeout=setup(async(url,options)=>{
+  assert.equal(options.signal.timeout,15000);
+  if(!attempts++)throw Error('timeout');
+  return new Response('{"periods":["Tonight"]}');
+ });
+ timeout.context.window.AbortSignal={timeout:ms=>({timeout:ms})};
+ await assert.rejects(timeout.api.read("/api/forecast",{force:true}),/timeout/);
+ assert.equal((await timeout.api.read("/api/forecast",{force:true})).periods[0],"Tonight");
  const noStorage=setup(()=>Promise.resolve(new Response(JSON.stringify({periods:['forecast']}))),true);assert.equal((await noStorage.api.read('/api/forecast')).periods[0],'forecast');
  cacheRows.clear();
  const hour=3600000;

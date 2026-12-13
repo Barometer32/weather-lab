@@ -50,7 +50,10 @@ window.WeatherPrepared = (() => {
     const work=(async()=>{
       try{
         const started=Date.now();
-        const response=await fetch(url,{cache:"no-store"}),data=await response.json();
+        // Do not let one stalled forecast request block every later refresh.
+        const options={cache:"no-store"};
+        if(url==="/api/forecast" && window.AbortSignal?.timeout) options.signal=window.AbortSignal.timeout(15000);
+        const response=await fetch(url,options),data=await response.json();
         if(!response.ok)throw Error(data.error||"Prepared weather data unavailable.");
         if((url===current||url===metarLoop)&&data.serverTime)window.WeatherSun?.sync(data.serverTime,started);
         const stamp=Date.now();memory.set(url,{data,stamp});remember(url,data,stamp);

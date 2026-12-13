@@ -63,14 +63,14 @@ def check_layout(base):
     assert '/static/metar-views.js?v=clouds-only-v1' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=core-tabs-v1' in html
-    assert '/static/sun-angle.js?v=current-default-v1' in html
+    assert '/static/prepared-data.js?v=forecast-clock-v1' in html
+    assert '/static/sun-angle.js?v=forecast-clock-v1' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=core-tabs-v1' in html
+    assert '/static/app.js?v=forecast-clock-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     radar_menu = html.split('id="radar-product"', 1)[1].split("</select>", 1)[0]
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]

@@ -48,5 +48,5 @@ window.WeatherSun = (() => {
   update();
   setInterval(update,10000);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)update();});
-  return {elevation,geometricElevation,refraction,sync,update,latitude,longitude};
+  return {elevation,geometricElevation,refraction,sync,update,latitude,longitude,now:()=>Date.now()+clockOffset};
 })();
