@@ -12,7 +12,15 @@ window.WeatherPrepared = (() => {
   const defaultImagery=[radarManifest,satelliteManifest,airQuality];
   const hour=3600000;
   const maxSavedAge=url=>url===current||url===metarLoop?12*hour:6*hour;
-  const freshFor=url=>url.includes("radar")?15000:30000;
+  function fresh(url, stamp) {
+    const now = Date.now();
+    if (url === "/api/forecast") {
+      const clock = window.WeatherSun?.now?.() ?? now;
+      const slot = ms => Math.floor((ms-60_000)/(15*60_000));
+      return stamp <= now && slot(clock) === slot(clock-(now-stamp));
+    }
+    return now-stamp < (url.includes("radar") ? 15000 : 30000);
+  }
   async function disk(){try{return await window.caches?.open(cacheName);}catch(_){return null;}}
   // Drop retired product manifests without disturbing other saved weather.
   disk().then(cache=>cache&&Promise.all([
@@ -65,7 +73,7 @@ window.WeatherPrepared = (() => {
   async function read(url,{force=false}={}){
     if(!paths.includes(url))throw Error("Unknown prepared weather endpoint");
     const old=memory.get(url);
-    if(!force&&old&&!old.data._savedCopy&&Date.now()-old.stamp<freshFor(url))return old.data;
+    if(!force&&old&&!old.data._savedCopy&&fresh(url,old.stamp))return old.data;
     const work=refresh(url);work.catch(()=>{});
     if(force)return work;
     if(old&&Date.now()-old.stamp<maxSavedAge(url))return {...old.data,_savedCopy:true};

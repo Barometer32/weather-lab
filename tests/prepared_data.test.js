@@ -23,6 +23,21 @@ const flush=()=>new Promise(r=>setImmediate(r));
  assert.ok(deleted.includes('/api/mesonet')&&deleted.includes('/api/rtmetar'),'retired station snapshots are cleared');
  await assert.rejects(c.api.read('/api/rtmetar'),/Unknown prepared/);
  await assert.rejects(c.api.read('/api/mesonet'),/Unknown prepared/);
+ let clock=Date.parse("2026-12-12T23:46:00Z");
+ const scheduled=setup(()=>Promise.resolve(new Response('{"periods":["Tonight"]}')));
+ scheduled.context.Date=class extends Date { static now(){return clock;} };
+ await scheduled.api.read("/api/forecast");
+ for(let minute=1;minute<15;minute++){
+  clock+=60000;
+  await scheduled.api.read("/api/forecast");
+ }
+ assert.equal(scheduled.requests.length,1,"reuse forecast on focus until the next cycle");
+ clock+=60000;
+ await scheduled.api.read("/api/forecast");
+ assert.equal(scheduled.requests.length,2,"forecast refreshes every 15 minutes");
+ await flush();
+ await scheduled.api.read("/api/forecast",{force:true});
+ assert.equal(scheduled.requests.length,3,"manual refresh remains available");
  let attempts=0;
  const timeout=setup(async(url,options)=>{
   assert.equal(options.signal.timeout,15000);

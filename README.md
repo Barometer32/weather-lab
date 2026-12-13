@@ -26,7 +26,7 @@ GitHub branch: `experimental-airport-plots`.
 | weather-live-forecast | /collect/forecast (NWS text) |
 | weather-live-air-quality | /collect/air-quality |
 
-Airport reports for CURRENT and CLOUDS are checked every two minutes, with an additional check at :05. Forecast checks every five minutes. Page views read saved objects without triggering collection.
+Airport reports for CURRENT and CLOUDS are checked every two minutes, with an additional check at :05. The forecast collector runs every 15 minutes. The visible forecast refreshes a minute after each quarter hour. Expired periods drop off locally, including when the page wakes up. Page views read saved objects without triggering collection.
 
 ## Operate
 

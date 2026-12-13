@@ -155,16 +155,13 @@ function renderForecast() {
   const periods = data.periods.filter(p => Date.parse(p.endTime) > now);
   if (periods.length && !document.hidden && !$("forecast").hidden) {
     forecastExpiry = setTimeout(() => {
-      if (!document.hidden && !$("forecast").hidden) loadForecast(true);
+      if (!document.hidden && !$("forecast").hidden) renderForecast();
     }, Date.parse(periods[0].endTime) - now);
   }
-  const checked = Date.parse(data.checkedAt);
-  const delayed = data.stale || now - checked > 15 * 60_000;
+  const delayed = data.stale || now - Date.parse(data.checkedAt) > 35 * 60_000;
   const issued = data.updatedAt ? "NWS issued " + fullTime.format(new Date(data.updatedAt)) : "National Weather Service";
-  const checkedLabel = Number.isFinite(checked) ? " · Checked " +
-    (delayed ? fullTime : central).format(new Date(checked)) : "";
-  $("forecast-updated").textContent = (data._savedCopy ? "Saved · " : "") + issued + checkedLabel;
-  const warning = forecastError || (delayed ? "Background forecast checks are delayed." : "");
+  $("forecast-updated").textContent = (data._savedCopy ? "Saved · " : "") + issued;
+  const warning = forecastError || (delayed ? "Forecast updates are delayed." : "");
   $("forecast-status").hidden = !warning && periods.length > 0;
   $("forecast-status").textContent = periods.length === 0 ? "No current forecast periods remain. Please refresh." :
     warning ? warning + " Showing the last available forecast." : "";
@@ -381,11 +378,20 @@ setTimeout(()=>window.WeatherPrepared.prime(),0);
 setInterval(()=>{if(!document.hidden&&!$("radar").hidden)loadRadar();},30000);
 setInterval(()=>{if(!document.hidden&&!$("satellite").hidden)loadSatellite();},60000);
 
-// Refresh the small prepared snapshot only while FORECAST is in view.
+// Expiry is local. Read the prepared forecast a minute after each quarter-hour
+// collection so opening the page just before collection cannot add another cycle.
 function refreshVisibleForecast() {
-  if (!document.hidden && !$("forecast").hidden) loadForecast(true);
+  if (!document.hidden && !$("forecast").hidden) loadForecast();
 }
-setInterval(refreshVisibleForecast, 60000);
+function scheduleForecastRefresh() {
+  const quarter = 15 * 60_000;
+  const now = window.WeatherSun?.now?.() ?? Date.now();
+  setTimeout(() => {
+    refreshVisibleForecast();
+    scheduleForecastRefresh();
+  }, quarter - (now - 60_000) % quarter);
+}
+scheduleForecastRefresh();
 window.addEventListener("focus", refreshVisibleForecast);
 window.addEventListener("online", refreshVisibleForecast);
 
