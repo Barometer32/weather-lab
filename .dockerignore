@@ -6,3 +6,5 @@ archive
 tests
 
 data/
+
+gha-creds-*.json
