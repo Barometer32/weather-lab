@@ -30,11 +30,7 @@ Airport reports for CURRENT and CLOUDS are checked every two minutes, with an ad
 
 ## Operate
 
-From an authenticated Cloud Shell checkout, deploy with:
-
-```bash
-bash release-plots.sh
-```
+See [the release instructions](DEPLOYMENT.md) for one-time setup and automatic GitHub deployments.
 
 Pause obsolete schedules and detach unused revision URLs:
 

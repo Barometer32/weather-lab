@@ -1,16 +1,20 @@
 # Weather Lab deployment
 
-This repository updates the existing project `weather-lab-rebuild-261208` in `us-central1`. Its two Cloud Run services are `weather-lab` and `weather-collector`. It reuses the existing image repository, builder/service accounts, IAM policy, data bucket and billing link.
+Production uses `weather-lab` and `weather-collector` in `weather-lab-rebuild-261208`, region `us-central1`. The release branch is `experimental-airport-plots`.
 
-Use a clean checkout and authenticated Google Cloud Shell:
+## One-time setup from the PLOTS release
 
-```bash
-bash release-plots.sh
-```
+Run `python3 -Bu setup_releases.py` in authenticated Cloud Shell from the setup commit. It verifies the prior six-tab preview, switches the collector, waits for the original hourly feed, then switches and verifies the site. If verification fails it attempts to restore the starting traffic. It keeps the old revisions and removes only the PLOTS preview tag. It runs the existing airport job once. It does not delete data, change schedules, or touch other regions.
 
-The release validates service identities and existing schedule targets before building. It stages and checks the website, updates the collector and waits for the existing schedules to prepare weather data. Website traffic changes only after the staged pages and prepared products pass.
+After restoring the site it enables IAM, IAM Credentials and STS APIs and configures a dedicated workload identity pool, GitHub provider, custom role, and keyless release account. Use `--setup-only` to repeat the access setup without switching any traffic. The publisher can update the two existing services, write images in the weather-lab-recovery repository, and act as those services' runtime identities. Code deployed to these services can exercise their existing permissions. No project-wide role is granted to the publisher. Protect write access to this public repository and its release branch. Anyone who can change the trusted workflow on the release branch can use the deployment permissions. The provider restricts GitHub tokens to the owner ID, repository ID, exact branch, workflow, hosted runner and push event.
 
-After verifying the live website, the release removes verified obsolete Weather Lab schedules, unused Cloud Run revisions, and saved LAMP and NBM forecasts.
+To disable deployment access, run `python3 -Bu setup_releases.py --disable` in the setup checkout, or disable `weather-release@weather-lab-rebuild-261208.iam.gserviceaccount.com` in Cloud IAM. The site and scheduled collector use different identities.
+
+## Publish only when requested
+
+For a deployment, change `release/production` to a new nonempty release identifier in the final commit and start its subject with `Release Weather Lab: `. For a read-only access test, change that file and use `Check Weather Lab access: ` instead. Ordinary edits and pull requests do not deploy. Check the **Weather Lab release** Actions run for each push. The access test reads both services and makes no traffic changes.
+
+The workflow tests the app before authentication. A release builds a container, pushes it to the existing repository, checks the revision and prepared products, and switches traffic. It attempts to restore prior traffic on errors. No schedules, data, or revisions are deleted. The old `release-plots.sh` is a historical deployment script with cleanup steps and is not used by this workflow.
 
 ## Return the December 12 East recovery deployment to Central
 

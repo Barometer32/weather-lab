@@ -16,18 +16,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
-      publish: ${{ steps.gate.outputs.publish }}
+      mode: ${{ steps.gate.outputs.mode }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 2
           persist-credentials: false
       - id: gate
         name: Check for an explicit production release
         run: |
-          if [[ "$(git log -1 --format=%s)" == "Release Weather Lab: "* ]] &&
-             [[ -s release/production ]] && git diff --name-only HEAD^ HEAD | grep -Fx release/production; then
-            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          if [[ -s release/production ]] && git diff --name-only HEAD^ HEAD | grep -Fx release/production; then
+            case "$(git log -1 --format=%s)" in
+              "Release Weather Lab: "*) echo 'mode=publish' >> "$GITHUB_OUTPUT" ;;
+              "Check Weather Lab access: "*) echo 'mode=verify' >> "$GITHUB_OUTPUT" ;;
+            esac
           fi
       - name: Test the six-tab site before cloud authentication
         run: |
@@ -38,7 +40,7 @@ jobs:
 
   deploy:
     needs: tests
-    if: needs.tests.outputs.publish == 'true' && github.repository == 'Barometer32/weather-lab'
+    if: needs.tests.outputs.mode != '' && github.repository == 'Barometer32/weather-lab'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -47,10 +49,11 @@ jobs:
     env:
       IMAGE: us-docker.pkg.dev/weather-lab-rebuild-261208/weather-lab-recovery/app
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
       - name: Build the release before authenticating
+        if: needs.tests.outputs.mode == 'publish'
         run: docker build -t "$IMAGE:release-$GITHUB_SHA" .
       - name: Get temporary credentials for this release
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
@@ -59,7 +62,14 @@ jobs:
           workload_identity_provider: projects/647495580676/locations/global/workloadIdentityPools/weather-lab-releases/providers/github
           service_account: weather-release@weather-lab-rebuild-261208.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+      - name: Confirm Cloud Run access without changing anything
+        run: |
+          for name in weather-lab weather-collector; do
+            gcloud run services describe "$name" --project=weather-lab-rebuild-261208 \
+              --region=us-central1 --format='value(metadata.name,status.latestReadyRevisionName)'
+          done
       - name: Publish an immutable image and verify before switching traffic
+        if: needs.tests.outputs.mode == 'publish'
         run: |
           set -euo pipefail
           gcloud auth configure-docker us-docker.pkg.dev --quiet
