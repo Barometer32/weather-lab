@@ -9,7 +9,6 @@ GitHub branch: `experimental-airport-plots`.
 
 - **CURRENT** opens first and loads a compact snapshot of the latest complete KMSP, KFCM, and KMIC average and the 12 hours before it. The collector fills earlier gaps from the NOAA station archive. The sun angle appears beside Refresh.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Both views prefer each airport's routine :53 METAR and wait until five minutes past the hour before using the newest official report stamped from :50 through exactly :00. Nearby station markers can overlap.
-- **PLOTS** uses the same four hourly Upper Midwest frames as CLOUDS. Each layer shows one value per reporting airport at its coordinates, including KCFE. Close labels may overlap. Wind arrows point downwind. Current WX uses METAR codes with a description on tap. Ceiling labels show the lowest BKN/OVC base in rounded thousands of feet AGL with decimals below 1,000 ft. A dot means no ceiling or no present weather on the respective layer. VV means obscured sky and ? means unavailable.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** defaults to True Color and also offers NT Microphysics. The last 24 available source images are retained.
 - **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets.
@@ -27,14 +26,14 @@ GitHub branch: `experimental-airport-plots`.
 | weather-live-forecast | /collect/forecast (NWS text) |
 | weather-live-air-quality | /collect/air-quality |
 
-Airport reports for CURRENT, CLOUDS and PLOTS are checked every two minutes, with an additional check at :05. The forecast collector runs every 15 minutes. The visible forecast refreshes a minute after each quarter hour. Expired periods drop off locally, including when the page wakes up. Page views read saved objects without triggering collection.
+Airport reports for CURRENT and CLOUDS are checked every two minutes, with an additional check at :05. The forecast collector runs every 15 minutes. The visible forecast refreshes a minute after each quarter hour. Expired periods drop off locally, including when the page wakes up. Page views read saved objects without triggering collection.
 
 ## Operate
 
-To deploy the airport plots update from the Central forecast-clock-v2 release, use an authenticated Cloud Shell checkout.
+From an authenticated Cloud Shell checkout, deploy with:
 
 ```bash
-python3 -Bu deploy_airport_plots.py
+bash release-plots.sh
 ```
 
 Pause obsolete schedules and detach unused revision URLs:

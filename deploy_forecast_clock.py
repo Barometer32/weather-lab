@@ -18,8 +18,8 @@ from verify_weather_release import check_layout, read, read_bytes
 ASSETS = ("app.js", "sun-angle.js", "prepared-data.js")
 
 
-def build(tag, work, base=IMAGE, *, files=None):
-    # Overlay a fixed release file list on the current immutable image.
+def build(tag, work, base=IMAGE):
+    # Use the current immutable image and append only the four website files.
     crane = shutil.which("crane")
     if not crane:
         env = dict(os.environ, GOBIN=str(work), GOMODCACHE=str(work/"modules"),
@@ -31,10 +31,10 @@ def build(tag, work, base=IMAGE, *, files=None):
     config.mkdir()
     (config/"config.json").write_text('{"credHelpers":{"us-docker.pkg.dev":"gcloud"}}')
     env = dict(os.environ, DOCKER_CONFIG=str(config))
-    layer = work/"overlay.tar"
+    layer = work/"forecast.tar"
     with tarfile.open(layer, "w") as archive:
-        for path in files or ["static/"+name for name in ("index.html", *ASSETS)]:
-            archive.add(path, arcname="app/"+path)
+        for name in ("index.html", *ASSETS):
+            archive.add("static/"+name, arcname="app/static/"+name)
     repository = IMAGE.split("@")[0]
     target = repository+":"+tag
     subprocess.run([crane, "append", "-b", base, "-f", str(layer), "-t", target], env=env, check=True)

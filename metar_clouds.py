@@ -10,11 +10,12 @@ SOURCE_URL = "https://aviationweather.gov/data/cache/metars.cache.xml.gz"
 # Original regional extent, shared by cloud ceilings and weather plots.
 BOUNDS = [[40, -100], [50, -85]]
 COVERS = {"CLR", "SKC", "FEW", "SCT", "BKN", "OVC", "VV", "NSC", "NCD", "CAVOK"}
-# Only the legacy cloud display omits KCFE. Keep every site for PLOTS.
-STATION_POLICY = "airport-all-v2"
+# KCFE is excluded from Weather Lab because of suspect recurring cloud reports.
+EXCLUDED_STATIONS = frozenset({"KCFE"})
+STATION_POLICY = "airport-exclude-kcfe-v1"
 SOURCE_POLICY = "airport-prefer-53-50-through-00-fallback-05"
 LOOP_KEY = "live/metar-loop.json"
-LOOP_VERSION = "prepared-hourly-loop-v2"
+LOOP_VERSION = "prepared-hourly-loop-v1"
 CURRENT_HOURS = 13
 FALLBACK_MINUTE = 5
 CURRENT_GRACE = timedelta(minutes=FALLBACK_MINUTE)
@@ -23,7 +24,8 @@ CURRENT_SNAPSHOT = "metar-current"
 
 
 def included_station(station):
-    return bool(re.fullmatch(r"[A-Z0-9]{3,5}", station))
+    return (bool(re.fullmatch(r"[A-Z0-9]{3,5}", station))
+            and station not in EXCLUDED_STATIONS)
 
 
 def in_region(row):
@@ -55,29 +57,6 @@ def value(text, low, high):
         return number if math.isfinite(number) and low <= number <= high else None
     except (TypeError, ValueError):
         return None
-
-
-# Retained reports from before PLOTS have the original METAR but no decoded
-# weather or visibility. Never read secondary visibility or weather from RMK.
-_VIS = re.compile(r"(?<!\S)([MP]?)(?:(\d{1,3}) )?(\d{1,3})(?:/([1-9]\d{0,2}))?SM(?=\s|$)")
-_WX = re.compile(r"[-+]?(?:VC)?(?:MI|PR|BC|DR|BL|SH|TS|FZ)?"
-                 r"(?:DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS){1,3}"
-                 r"|(?:VC)?(?:TS|SH)")
-
-
-def plot_weather(row):
-    body = str(row.get("rawOb") or "").partition(" RMK")[0].rstrip("=")
-    observed = re.split(r"\s(?:TEMPO|BECMG|NOSIG)\b", body)[0]
-    match = _VIS.search(observed)
-    visibility = row.get("visibilityMi")
-    if match:
-        modifier, whole, numerator, denominator = match.groups()
-        miles = int(whole or 0) + int(numerator) / int(denominator or 1)
-        visibility = {"M": "<", "P": ">"}.get(modifier, "") + f"{miles:g}"
-    wx = row.get("wxString")
-    if wx is None and body:
-        wx = " ".join(token for token in observed.split() if _WX.fullmatch(token))
-    return {"visibilityMi": visibility, "wxString": wx}
 
 
 def parse_reports(xml, now, hours=13):
@@ -139,11 +118,6 @@ def parse_reports(xml, now, hours=13):
                 "wspd": value(row.findtext("wind_speed_kt"), 0, 200),
                 "wdir": "VRB" if row.findtext("wind_dir_degrees") == "VRB" or re.search(r"\bVRB\d{2,3}(?:G\d{2,3})?KT\b", raw) else value(row.findtext("wind_dir_degrees"), 0, 360),
                 "delayed": (now-stamp).total_seconds() > 5400}
-        visibility = row.findtext("visibility_statute_mi", "").strip()
-        if re.fullmatch(r"\d+(?:\.\d+)?\+?", visibility):
-            item["visibilityMi"] = visibility
-        item["wxString"] = row.findtext("wx_string") or None
-        item.update(plot_weather(item))
         entries.append(item)
     return entries
 
@@ -229,27 +203,24 @@ def display_frames(history, now):
     return frames
 
 
-def plot_station(row):
-    keys = ("station", "name", "lat", "lon", "time", "reportType", "tempF", "dewpointF",
-            "wind", "layers", "skyCover", "network", "source")
-    return {**{key: row[key] for key in keys if key in row}, **plot_weather(row)}
-
-
 def prepared_loop(data):
     """Build the compact browser payload once in the background collector."""
     checked = datetime.fromisoformat(data["checkedAt"].replace("Z", "+00:00"))
     frames = ready_plot_frames(display_frames(data.get("history", []), checked))
     if not frames:
         return None
+    keys = ("station", "name", "lat", "lon", "time", "reportType", "tempF", "dewpointF",
+            "wind", "layers", "skyCover", "network", "source")
     return {**{key: data[key] for key in ("bounds", "checkedAt", "coverage", "heightUnit", "mode",
                                         "source", "sourceUrl", "stationPolicy", "version") if key in data},
             "loopVersion": LOOP_VERSION, "sourcePolicy": SOURCE_POLICY,
             "historyPending": False,
             "history": [{"hour": frame["hour"], "airportCount": len(frame["stations"]),
-                         "stations": [plot_station(row) for row in frame["stations"]]} for frame in frames]}
+                         "stations": [{key: row[key] for key in keys if key in row}
+                                      for row in frame["stations"]]} for frame in frames]}
 
 
-def current(data, now, *, all_airports=False):
+def current(data, now):
     history = display_frames(data.get("history", []), now)
     rows = [row for hour in history for row in hour["stations"]]
     # A legacy latest-only snapshot cannot supply the requested hourly history.
@@ -265,8 +236,6 @@ def current(data, now, *, all_airports=False):
     if available:
         target = max(available)
     rows = [row for row in rows if datetime.fromisoformat(row["time"].replace("Z", "+00:00")) <= target]
-    if not all_airports:
-        rows = [row for row in rows if row["station"] != "KCFE"]
     result = snapshot(rows, target, data["checkedAt"])
     for frame in result["history"]:
         frame["metro"] = metro_report(frame["stations"], target, frame["hour"])
