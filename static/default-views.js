@@ -50,7 +50,7 @@ window.WeatherDefaultViews = (()=>{
     const view={center,zoom};if(!validSatellite(view))return false;
     try{window.localStorage.setItem(satelliteKey,JSON.stringify(view));return true;}catch(_){return false;}
   }
-  const metarKeys={clouds:"weather-metar-default-v1-clouds"};
+  const metarKeys={plots:"weather-airport-plots-default-v1",clouds:"weather-metar-default-v1-clouds"};
   function savedMetar(mode){
     if(!Object.hasOwn(metarKeys,mode))return null;
     try{const view=JSON.parse(window.localStorage.getItem(metarKeys[mode]));if(valid(view))return view;}catch(_){}

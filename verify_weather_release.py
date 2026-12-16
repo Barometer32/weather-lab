@@ -48,7 +48,11 @@ def check_layout(base):
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
     assert '/static/metar-model.js?v=airport-barb-tips-v1' in html
-    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "clouds", "radar", "satellite", "forecast", "air-quality"]
+    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "clouds", "plots", "radar", "satellite", "forecast", "air-quality"]
+    assert '/static/airport-plots.js?v=airport-plots-v1' in html
+    fields = html.split('id="plots-field"', 1)[1].split('</select>', 1)[0]
+    assert re.findall(r'<option value="([^"]+)"', fields) == [
+        "temperature", "dewpoint", "speed", "direction", "weather", "visibility", "ceiling"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
     assert 'rapmet' not in html.lower()
@@ -60,23 +64,23 @@ def check_layout(base):
     assert '/static/metar-grid.js' not in html
     assert '/static/exp-plots.js' not in html
     assert all(asset not in html for asset in ("/static/metar-grid-averages.js", "/static/contour-view.js", "/api/metar-usa"))
-    assert '/static/metar-views.js?v=clouds-only-v1' in html
+    assert '/static/metar-views.js?v=airport-plots-v1' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
     assert '/static/prepared-data.js?v=forecast-clock-v2' in html
-    assert '/static/sun-angle.js?v=forecast-clock-v2' in html
+    assert '/static/sun-angle.js?v=airport-plots-v1' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html
     options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
     assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "ntmicro"]
     assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=forecast-clock-v2' in html
+    assert '/static/app.js?v=airport-plots-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     radar_menu = html.split('id="radar-product"', 1)[1].split("</select>", 1)[0]
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]
     assert '<option value="base" selected>Lowest tilt (0.5°)</option>' in radar_menu
     assert '<option value="composite">Composite</option>' in radar_menu
-    assert '/static/style.css?v=core-tabs-v1' in html
+    assert '/static/style.css?v=airport-plots-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
@@ -103,7 +107,7 @@ def check_hourly(base, *, complete_current=False):
     print(f"Verified CURRENT has the latest complete Twin Cities average and {available}/13 populated hours.")
 
     data = json.loads(read(base, "/api/station-plots?view=loop"))
-    assert data.get("loopVersion") == "prepared-hourly-loop-v1"
+    assert data.get("loopVersion") == "prepared-hourly-loop-v2"
     assert data.get("sourcePolicy") == "airport-prefer-53-50-through-00-fallback-05"
     assert not data.get("historyPending") and not data.get("stale")
     frames = data["history"]
@@ -120,7 +124,11 @@ def check_hourly(base, *, complete_current=False):
             stamp = datetime.fromisoformat(station["time"].replace("Z", "+00:00"))
             assert hour - timedelta(minutes=10) <= stamp <= hour
     assert any(s.get("layers") for frame in frames for s in frame["stations"]), "No CLOUDS reports are ready"
-    print("Verified CLOUDS: four consecutive hours with independent airport reports.")
+    for frame in frames:
+        assert all("wxString" in s and "visibilityMi" in s for s in frame["stations"])
+        assert any(s["visibilityMi"] is not None for s in frame["stations"])
+        assert any(s["wxString"] is not None for s in frame["stations"])
+    print("Verified CLOUDS and PLOTS with four hourly frames and", len(frames[-1]["stations"]), "latest reports.")
 
 
 def check_removed(base):

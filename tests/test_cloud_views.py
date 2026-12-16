@@ -151,21 +151,19 @@ class HourlyCloudTests(unittest.TestCase):
         self.assertEqual(response.json['stations'][0]['mapLayer']['baseFtAGL'],6000)
         fetch.assert_not_called()
 
-    def test_kcfe_is_excluded_in_new_reports_and_old_plot_history(self):
+    def test_kcfe_retained_for_plots_only(self):
         reports = [self.report(7+60*i, station=station) for i in range(4)
                    for station in ('KCFE','KAAA')]
         fresh = self.rows(*reports)
-        self.assertEqual({r['station'] for r in fresh}, {'KAAA'})
+        self.assertEqual({r['station'] for r in fresh}, {'KAAA','KCFE'})
         old = snapshot(fresh,NOW)
-        for frame in old['history'][-4:]:
-            frame['stations'].append({**frame['stations'][0], 'station':'KCFE'})
         store=MemoryStore();store.write_json('live/metar-clouds.json',old)
         weather._cache.clear()
         with patch('app.get_store',return_value=store),patch('app.utcnow',return_value=NOW):
             response=weather.app.test_client().get('/api/station-plots?view=loop')
         self.assertEqual(response.status_code,200)
         self.assertEqual(len(response.json['history']),4)
-        self.assertTrue(all([r['station'] for r in f['stations']]==['KAAA'] for f in response.json['history']))
+        self.assertTrue(all([r['station'] for r in f['stations']]==['KAAA','KCFE'] for f in response.json['history']))
 
     def test_exactly_twelve_hours_with_routine_reports(self):
         items=[self.report(7+60*i) for i in range(13)]

@@ -509,7 +509,7 @@ def satellite_api(product):
 
 @app.get("/api/station-plots")
 def station_plots_api():
-    from metar_clouds import current, ready_plot_frames, LOOP_VERSION, SOURCE_POLICY
+    from metar_clouds import current, ready_plot_frames, LOOP_VERSION, SOURCE_POLICY, plot_station
     try:
         now = utcnow()
         compact = request.args.get("view") == "loop"
@@ -533,7 +533,7 @@ def station_plots_api():
         data = prepared_hourly_snapshot("metar-clouds")
         if data is None:
             return jsonify(error="Hourly airport reports are being prepared."), 503
-        result = current(data, now)
+        result = current(data, now, all_airports=True)
         result["sourcePolicy"] = SOURCE_POLICY
         result["serverTime"] = iso(now)
         if compact:
@@ -547,11 +547,7 @@ def station_plots_api():
         for frame in result["history"]:
             frame.pop("metro", None)
             frame["airportCount"] = len(frame["stations"])
-            # Send only the values used by the four displays, rather than
-            # repeating raw reports and derived cloud metadata in every row.
-            frame["stations"] = [{key:row[key] for key in (
-                "station","name","lat","lon","time","reportType","tempF","dewpointF",
-                "wind","layers","skyCover","network","source") if key in row} for row in frame["stations"]]
+            frame["stations"] = [plot_station(row) for row in frame["stations"]]
         if compact:
             result.pop("stations", None)
         else:

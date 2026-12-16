@@ -35,7 +35,7 @@ context.window.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.se
 storage.set('weather-metar-default-v1-avgmetar',JSON.stringify({center:[44.8,-93.3],zoom:8.25}));
 storage.set('weather-metar-default-v1-plots',JSON.stringify({center:[44.8,-93.3],zoom:10}));
 assert.equal(views.savedMetar('plots'),null,'the retired plot preferences are ignored');
-assert.equal(views.saveMetar('plots',[44.8,-93.3],9.25),false);
+assert.ok(views.saveMetar('plots',[44.8,-93.3],9.25));
 assert.equal(views.saveMetar('avgmetar',[44.8,-93.3],8.25),false);
 assert.ok(views.saveMetar('clouds',[44.9,-93.4],10));
 assert.equal(views.saveMetar('madis',[45,-93.5],10.5),false);
@@ -49,6 +49,7 @@ assert.ok(views.saveSatellite([401,762],-0.4));
 vm.runInNewContext(fs.readFileSync('static/default-views.js','utf8'),context);
 
 assert.equal(context.window.WeatherDefaultViews.savedMetar('clouds').zoom,10);
+assert.equal(context.window.WeatherDefaultViews.savedMetar('plots').zoom,9.25);
 assert.equal(context.window.WeatherDefaultViews.satellite().zoom,-0.4);
 assert.deepEqual(Array.from(context.window.WeatherDefaultViews.satellite().center),[401,762]);
 assert.equal(context.window.WeatherDefaultViews.radar().zoom,8);
