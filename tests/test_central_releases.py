@@ -90,7 +90,7 @@ def test_trust_last_and_only_named_resources(monkeypatch):
     assert not grants
 
 
-@pytest.mark.parametrize("fail", ["preview","live",None])
+@pytest.mark.parametrize("fail", ["preview","live","Unexpected image",None])
 def test_future_release(monkeypatch, fail):
     state={n:n+"-old" for n in (release.COLLECTOR,release.WEB)}
     previous=state.copy()
@@ -101,11 +101,18 @@ def test_future_release(monkeypatch, fail):
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT","1")
     def service(n,r):
         result=original(n,r)
-        result["status"]["latestReadyRevisionName"]=n+"-"+tag
+        result["status"]["latestReadyRevisionName"]=n+"-old"
         result["status"]["traffic"].append({"tag":tag,"revisionName":n+"-"+tag,"url":"preview"})
         return result
     monkeypatch.setattr(release,"service",service)
-    monkeypatch.setattr(release,"cloud",Mock())
+    def cloud(*args,write=False):
+        if write:
+            return
+        assert args[:3] == ("run","revisions","describe")
+        assert args[3] in [name+"-"+tag for name in state]
+        return {"status":{"conditions":[{"type":"Ready","status":"True"}],
+                          "imageDigest":"other" if fail=="Unexpected image" else release.IMAGE}}
+    monkeypatch.setattr(release,"cloud",cloud)
     monkeypatch.setattr(release,"check_layout",Mock())
     def verify(url):
         if fail == ("live" if url==release.SITE else "preview"):

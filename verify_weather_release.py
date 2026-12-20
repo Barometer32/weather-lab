@@ -1,6 +1,6 @@
 """Verify prepared weather products and the Upper Midwest maps."""
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 import json
 import re
 import time
@@ -137,19 +137,7 @@ def check_removed(base):
     print("Verified retired pages and endpoints, including NBM, are removed.")
 
 
-def same_delayed_forecast(data, before):
-    """An upstream delay can predate a repair. Reject any regression or expired text."""
-    if not before or before.get("stale") is not True or data.get("stale") is not True:
-        return False
-    if not all(data.get(k) and data[k] == before.get(k) for k in ("checkedAt", "updatedAt", "location")):
-        return False
-    now = datetime.now(timezone.utc)
-    previous = [p for p in before["periods"] if datetime.fromisoformat(p["endTime"].replace("Z", "+00:00")) > now]
-    return bool(previous and data.get("periods") == previous and previous[0].get("detailedForecast")
-                and datetime.fromisoformat(previous[0]["startTime"].replace("Z", "+00:00")) <= now)
-
-
-def check_products(base, radar_only=False, *, delayed_forecast=None):
+def check_products(base, radar_only=False):
     """Verify every retained tab reads fresh prepared data and saved imagery."""
     products = [("RADAR", "/api/radar?site=KMPX", "frames"),
                 ("RADAR Composite", "/api/radar?site=KMPX&product=composite", "frames"),
@@ -160,10 +148,7 @@ def check_products(base, radar_only=False, *, delayed_forecast=None):
         if radar_only and not path.startswith("/api/radar?"):
             continue
         data = json.loads(read(base, path))
-        if path == "/api/forecast" and same_delayed_forecast(data, delayed_forecast):
-            print("::warning::NWS updates remain delayed. Verified the same unexpired forecast and stale flag.")
-        else:
-            assert data.get("checkedAt") and data.get("stale") is False, f"{name}: background data is stale"
+        assert data.get("checkedAt") and data.get("stale") is False, f"{name}: background data is stale"
         assert data.get(items), f"{name}: no prepared {items}"
         if path.endswith("product=composite"):
             assert all(frame["sweepCount"] >= 2 and len(frame["elevations"]) >= 2 for frame in data["frames"])
