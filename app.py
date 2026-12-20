@@ -20,7 +20,7 @@ from werkzeug.security import safe_join
 import numpy as np
 from PIL import Image
 from realtime import get_store
-from native_radar import VERSION as NATIVE_VERSION, SITES as RADAR_SITES, VOLUME_PRODUCTS
+from native_radar import VERSION as NATIVE_VERSION, SITES as RADAR_SITES
 
 app = Flask(__name__, static_folder="static", template_folder="static")
 @app.after_request
@@ -93,9 +93,9 @@ def iso(t):
     return t.isoformat().replace("+00:00", "Z")
 
 
-def download(url):
+def download(url, *, timeout=20):
     req = Request(url, headers={"User-Agent": "Weather-Lab (https://github.com/Barometer32/weather-lab)"})
-    with urlopen(req, timeout=20) as response:
+    with urlopen(req, timeout=timeout) as response:
         return response.read(8_000_000)
 
 
@@ -386,7 +386,8 @@ def prepared_snapshot(name, max_age):
     store = get_store()
     if store is None:
         return None
-    data = cached("prepared-" + name, 10, lambda: store.read_json(f"live/{name}.json"))
+    ttl = 3 if name.startswith("satellite-") else 10
+    data = cached("prepared-" + name, ttl, lambda: store.read_json(f"live/{name}.json"))
     if not data:
         raise ValueError("Background collector has not prepared data yet")
     data = dict(data)
@@ -520,7 +521,7 @@ def satellite_api(product):
             now = utcnow()
             data["frames"] = latest_frames(data["frames"],now)
             data.update(frame_window(data["frames"],now))
-            return jsonify(data)
+            return jsonify(data), 200, {"Cache-Control":"no-store"}
         if os.environ.get("WEATHER_PREPARED_ONLY") == "true":
             return jsonify(error="The background satellite images are being prepared."),503,{"Cache-Control":"no-store"}
         html = cached("satellite-" + product, 120, lambda: download(page_url(product)).decode())
@@ -632,18 +633,11 @@ def radar_api():
         if site not in RADAR_SITES:
             return jsonify(error="Unknown radar site."), 400
         product = request.args.get("product", "base")
-        if product not in ("base", *VOLUME_PRODUCTS):
+        if product != "base":
             return jsonify(error="Unknown radar product."), 400
-        try:
-            data = prepared_snapshot(f"radar-{site}" + ("" if product == "base" else f"-{product}"),
-                                     180 if product == "base" else 900)
-        except ValueError:
-            if product == "base":
-                raise
-            data = None
+        data = prepared_snapshot(f"radar-{site}", 180)
         if not data or data.get("renderVersion") != NATIVE_VERSION:
-            label = VOLUME_PRODUCTS.get(product, "Native radar")
-            return jsonify(error=f"{label} is being prepared. Please refresh shortly."), 503
+            return jsonify(error="Native radar is being prepared. Please refresh shortly."), 503
         scans = [frame for frame in data["frames"]
                  if now - timedelta(hours=2) <= datetime.fromisoformat(frame["time"].replace("Z", "+00:00")) <= now]
         if not scans:
@@ -715,7 +709,7 @@ def prepared_image(key):
 def prepared_asset(key):
     # Public visitors may read only immutable image objects, never manifests or
     # arbitrary bucket files. Only the private collector can trigger processing.
-    allowed = (re.fullmatch(r"radar/" + re.escape(NATIVE_VERSION) + r"/KMPX/(?:composite/)?\d{17}\.bin", key)
+    allowed = (re.fullmatch(r"radar/" + re.escape(NATIVE_VERSION) + r"/KMPX/\d{17}\.bin", key)
                or re.fullmatch(r"radar/" + re.escape(RENDER_VERSION) + r"/\d{12}\.png", key)
                or re.fullmatch(r"satellite/truecolor/\d{14}\.jpg", key)
                or re.fullmatch(r"satellite/maps/[a-f0-9]{24}\.png", key)

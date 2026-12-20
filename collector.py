@@ -29,13 +29,42 @@ def collect_radar_site(store, now, site):
     return collect_site(store, now, site, palette, budget=45)
 
 
-def collect_product(store, product, now):
+def check_latest_satellite(store, now):
+    # The five-minute satellite job handles the entire loop and boundary changes.
+    if not locks["satellite"].acquire(blocking=False):
+        return
+    try:
+        collect_product(store, "truecolor", now, latest_only=True)
+    except Exception:
+        app.logger.exception("True Color check failed, retaining prepared images")
+    finally:
+        locks["satellite"].release()
+
+
+def collect_minute(store, now):
+    if now.minute % 5 == 0:
+        return collect_radar_site(store, now, "KMPX")
+    # Use the existing minute tick. Publish radar independently of satellite I/O.
+    # Both workers finish before Cloud Run returns the scheduler response.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(check_latest_satellite, store, now)
+        return collect_radar_site(store, now, "KMPX")
+
+
+def collect_product(store, product, now, *, latest_only=False):
     # Keep an older source pool so a missing/corrupt image can be replaced by
     # the next real available image, including during a cold backfill.
-    data = parse_loop(weather.download(page_url(product)).decode(), product, now, frame_limit=FRAME_COUNT*2)
-    previous = store.read_json(f"live/satellite-{product}.json") or {}
+    options = {"timeout": 6} if latest_only else {}
+    data = parse_loop(weather.download(page_url(product), **options).decode(), product, now, frame_limit=FRAME_COUNT*2)
+    manifest_key = f"live/satellite-{product}.json"
+    previous = store.read_json(manifest_key) or {}
     old = {f["time"]: f for f in latest_frames(previous.get("frames", []),now)}
     old_boundaries = previous.get("boundarySources", {})
+    if latest_only:
+        if not old or data["frames"][-1]["time"] <= max(old):
+            return
+        # Reuse the known map while the regular job checks for boundary updates.
+        data["boundaries"] = list(old_boundaries)
     boundaries = []
     for url in data["boundaries"]:
         if url in old_boundaries:
@@ -55,16 +84,28 @@ def collect_product(store, product, now):
     frames=dict(old)
     deadline = time.monotonic() + 150
     added = 0
+    published = None
 
     def publish():
-        selected=latest_frames(frames.values(),now)
-        available={frame['time'] for frame in selected}
-        prepared = {**data, **frame_window(selected,now), "frames":selected, "boundaries":boundaries,
-                    "boundarySources":dict(zip(source_boundaries,boundaries)),
-                    "checkedAt":weather.iso(now), "unavailableImages":sum(f['time'] not in available for f in target_frames)}
-        store.write_json(f"live/satellite-{product}.json",prepared)
+        def merge(current):
+            current = current or {}
+            # A backfill can overlap a faster check on another instance.
+            last = datetime.fromisoformat(current["checkedAt"].replace("Z", "+00:00")) if current else now
+            newer = last > now
+            stamp = max(now, last)
+            selected = latest_frames([*frames.values(), *current.get("frames", [])], stamp)
+            prepared = dict(current) if newer else {
+                **data, "boundaries": boundaries, "boundarySources": dict(zip(source_boundaries, boundaries)),
+                "checkedAt": weather.iso(now),
+            }
+            available = {frame["time"] for frame in selected}
+            prepared.update(frame_window(selected, stamp), frames=selected)
+            if not newer:
+                prepared["unavailableImages"] = sum(f["time"] not in available for f in target_frames)
+            return prepared
+        store.update_json(manifest_key, merge)
 
-    for frame in reversed(source_frames):
+    for frame in reversed(source_frames[-1:] if latest_only else source_frames):
         selected=latest_frames(frames.values(),now)
         if len(selected)==FRAME_COUNT and frame["time"]<selected[0]["time"]:break
         if frame["time"] in frames:
@@ -72,7 +113,7 @@ def collect_product(store, product, now):
         if time.monotonic() >= deadline:
             break
         try:
-            image = weather.download(frame["url"])
+            image = weather.download(frame["url"], **options)
             with Image.open(BytesIO(image)) as opened:
                 if opened.size != (data["width"], data["height"]):
                     raise ValueError("Satellite image grid changed")
@@ -82,13 +123,18 @@ def collect_product(store, product, now):
             store.write(key, image, "image/jpeg")
             frames[frame["time"]]={"time":frame["time"],"url":f"/api/prepared/{key}"}
             added += 1
-            if added == 1 or added % 4 == 0:
-                publish()
         except Exception:
             app.logger.exception("Could not prepare satellite %s %s", product, frame["time"])
+            continue
+        if added == 1 or added % 4 == 0:
+            publish()
+            published = added
+    if latest_only and not added:
+        return
     if not frames:
         raise ValueError("No satellite frames prepared; previous manifest retained")
-    publish()
+    if published != added:
+        publish()
     selected=latest_frames(frames.values(),now)
     return {"frames":len(selected),"unavailable":sum(f["time"] not in {x["time"] for x in selected} for f in target_frames)}
 
@@ -203,7 +249,7 @@ def health():
 
 @app.post("/collect/<kind>")
 def collect(kind):
-    jobs = {"radar-KMPX": lambda store, now: collect_radar_site(store, now, "KMPX"),
+    jobs = {"radar-KMPX": collect_minute,
             "satellite": collect_satellite,
             "forecast": collect_forecast,
             "air-quality": collect_air_quality,

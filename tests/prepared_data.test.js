@@ -54,7 +54,7 @@ const flush=()=>new Promise(r=>setImmediate(r));
  for(const url of ['/api/current','/api/station-plots?view=loop',radarUrl,'/api/satellite/truecolor','/api/forecast','/api/air-quality']){
   await cache.put(url,new Response('{"saved":true}',{headers:{'X-Weather-Saved-At':String(Date.now()-3*hour)}}));
  }
- const expired=radarUrl+'&product=composite';
+ const expired=radarUrl;
  await cache.put(expired,new Response('{"expired":true}',{headers:{'X-Weather-Saved-At':String(Date.now()-7*hour)}}));
  const returning=setup(()=>Promise.resolve(new Response('{"fresh":true}')));
  const savedVisit=setup(()=>Promise.reject(Error('Slow connection')));
@@ -84,7 +84,7 @@ const flush=()=>new Promise(r=>setImmediate(r));
  assert.ok(!warm.requests.includes('/api/observations/rtma'),'startup never fetches the retired RTMA trial');
  assert.ok(deleted.includes('/api/expmetar'),'retired experimental map cache is cleared');
  assert.ok(!warm.requests.some(url=>url.startsWith('/api/nws/')),'travel weather is fetched only on demand');
- for(const url of ['/api/hrmetar','/api/hourly','/api/lamp','/api/satellite/ntmicro']){
+ for(const url of [radarUrl+'&product=composite','/api/hrmetar','/api/hourly','/api/lamp','/api/satellite/ntmicro']){
   await assert.rejects(warm.api.read(url),/Unknown prepared/);
   assert.ok(!warm.requests.includes(url)&&deleted.includes(url),'retired data is cleared');
  }
@@ -94,7 +94,7 @@ const flush=()=>new Promise(r=>setImmediate(r));
  assert.equal(warm.requests[0],'/api/current','the default tab starts its prepared read first');
  assert.ok(!warm.requests.includes('/api/airport-observations')&&!warm.requests.includes('/api/rapmet'),'removed observations and RAPMET do not preload');
  assert.ok(!warm.requests.some(url=>url.startsWith('/api/prepared/')) && warm.imageReads.length===0,'no image transfers before the browser is idle');
- assert.ok(warm.requests.includes(radarUrl+'&product=composite'),'composite radar manifest is ready before selecting the product');
+
  const dayCloudPhase='/api/satellite/dcphase';
  await assert.rejects(warm.api.read(dayCloudPhase),/Unknown prepared/);
  assert.ok(!warm.requests.includes(dayCloudPhase)&&deleted.includes(dayCloudPhase),'Day Cloud Phase is cleared and never requested');

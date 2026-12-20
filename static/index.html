@@ -10,7 +10,7 @@
   <link rel="preload" href="/api/current" as="fetch" crossorigin="anonymous">
   <link rel="preload" href="/api/station-plots?view=loop" as="fetch" crossorigin="anonymous">
   <script defer src="/static/sun-angle.js?v=forecast-clock-v2"></script>
-  <script defer src="/static/prepared-data.js?v=early-clouds-v1"></script>
+  <script defer src="/static/prepared-data.js?v=lowest-live-v1"></script>
   <script defer src="/static/current-hourly.js?v=current-backfill-v1"></script>
   <script defer src="/static/vendor/leaflet.js?v=1.9.4"></script>
   <script defer src="/static/native-radar.js?v=radar-products-v1"></script>
@@ -21,7 +21,7 @@
   <script defer src="/static/air-quality-views.js?v=airq-source-hours-v3"></script>
   <script defer src="/static/radar-roads.js?v=primary-roads-option-v1"></script>
   <script defer src="/static/viewport-fit.js?v=viewport-v1"></script>
-  <script defer src="/static/app.js?v=truecolor-v2"></script>
+  <script defer src="/static/app.js?v=lowest-live-v1"></script>
 </head>
 <body>
 <header><div class="header-inner"><a class="brand" href="/">Weather Lab</a></div>
@@ -70,8 +70,8 @@
 
 
 <section id="radar" role="tabpanel" aria-labelledby="tab-radar" hidden>
-  <div class="section-heading"><div><p class="eyebrow" id="radar-eyebrow">KMPX · 0.5° BASE REFLECTIVITY</p><h1 id="radar-title">Local radar</h1></div><button class="secondary" id="refresh-radar">Refresh scans</button></div>
-  <div class="satellite-product-row"><label for="radar-product">View</label><select id="radar-product"><option value="base" selected>Lowest tilt (0.5°)</option><option value="composite">Composite</option></select></div>
+  <div class="section-heading"><div><p class="eyebrow" id="radar-eyebrow">KMPX · LOWEST TILT · 0.5° BASE REFLECTIVITY</p><h1 id="radar-title">Local radar</h1></div><button class="secondary" id="refresh-radar">Refresh scans</button></div>
+
   <div id="radar-surface" class="map-viewer">
     <div id="radar-map-area" class="map-area"><div id="map" aria-label="Interactive MPX radar with state and county boundaries and faint major roads"></div></div>
     <div class="radar-controls viewer-controls">

@@ -18,7 +18,6 @@ import numpy as np
 
 UTC = timezone.utc
 VERSION = "level2-polar-v2"
-VOLUME_PRODUCTS = {"composite": "Composite reflectivity"}
 VOLUME_VERSION = 1
 SITES = {"KMPX": {"name": "Twin Cities", "center": [44.925, -93.462], "zoom": 8}}
 ARCHIVE = "https://unidata-nexrad-level2.s3.amazonaws.com/"
@@ -103,7 +102,7 @@ def cuts_from_plan(plan):
             for i, cut in enumerate(plan.els)} if plan else None
 
 
-def decode(data, header=True, *, all_tilts=False):
+def decode(data, header=True):
     # Lazy import keeps the public serving process lightweight.
     from metpy.io import Level2File
     logging.getLogger("metpy.io.nexrad").setLevel(logging.ERROR)
@@ -111,17 +110,15 @@ def decode(data, header=True, *, all_tilts=False):
         def _decode_msg31(self, message):
             super()._decode_msg31(message)
             radial = self.sweeps[-1][-1]
-            cuts = cuts_from_plan(getattr(self, "vcp_info", None)) if not all_tilts else None
-            if b"REF" not in radial.moments or (not all_tilts and not low_reflectivity(radial, cuts)):
+            cuts = cuts_from_plan(getattr(self, "vcp_info", None))
+            if b"REF" not in radial.moments or not low_reflectivity(radial, cuts):
                 self.sweeps[-1].pop()
                 return
             # Discard other moments as each radial arrives, rather than keeping
             # a complete multi-moment volume in Cloud Run's limited RAM.
             for name in list(radial.moments):
-                if name != b"REF" and (name != b"VEL" or not all_tilts):
+                if name != b"REF":
                     radial.moments.pop(name)
-            if all_tilts and b"VEL" in radial.moments:
-                radial.moments[b"VEL"] = None  # Keep the split-cut flag only.
     # Concurrent site/satellite jobs may overlap, but only one large radar
     # volume is decompressed at a time to stay within the 1 GiB service limit.
     with DECODE_LOCK:
@@ -150,7 +147,7 @@ def low_reflectivity(radial, cuts=None):
     return b"VEL" not in radial.moments or moment.first_gate + moment.num_gates * moment.gate_width >= 400
 
 
-def assemble_sweeps(radials, site, pending=None, cuts=None, *, all_tilts=False):
+def assemble_sweeps(radials, site, pending=None, cuts=None):
     """Assemble complete reflectivity sweeps, preserving a partial stream cut."""
     from metpy.io.nexrad import START_ELEVATION, END_ELEVATION, nexrad_to_datetime
     complete = []
@@ -164,14 +161,14 @@ def assemble_sweeps(radials, site, pending=None, cuts=None, *, all_tilts=False):
         hdr = radial.header
         if hdr.stid.decode() != site:
             raise ValueError("Radar station mismatch")
-        if b"REF" not in radial.moments or (not all_tilts and not low_reflectivity(radial, cuts)):
+        if b"REF" not in radial.moments or not low_reflectivity(radial, cuts):
             if hdr.rad_status & START_ELEVATION:
                 meta, values = None, []
             continue
         moment, ref = radial.moments[b"REF"]
         if hdr.rad_status & START_ELEVATION:
             cut = (cuts or {}).get(str(getattr(hdr, "el_num", "")))
-            if not all_tilts and not cut and not 0.4 <= hdr.el_angle <= 0.8:
+            if not cut and not 0.4 <= hdr.el_angle <= 0.8:
                 meta, values = None, []
                 continue
             nominal = 0.3 if cut and cut["angle"] < 0.4 else 0.5
@@ -185,11 +182,6 @@ def assemble_sweeps(radials, site, pending=None, cuts=None, *, all_tilts=False):
                     "gates": moment.num_gates, "firstGateMeters": moment.first_gate*1000,
                     "gateWidthMeters": moment.gate_width*1000, "azimuthSpacing": hdr.az_spacing,
                     "vcp": vol.vcp, "azimuths": [], "rayNumbers": []}
-            if all_tilts:
-                meta["nominalElevation"] = round(float(cut["angle"] if cut else hdr.el_angle), 1)
-                meta["baseCut"] = low_reflectivity(radial, cuts) and (cut is not None or 0.4 <= hdr.el_angle <= 0.8)
-                if meta["baseCut"]:
-                    meta["nominalElevation"] = nominal
             values = []
         if meta is None:
             continue  # Never publish a sweep whose beginning was missed.
@@ -223,67 +215,17 @@ def consume(radials, site, pending=None, cuts=None):
     return [(meta, packet(meta, values)) for meta, values in sweeps], pending
 
 
-def composite(sweeps, volume_time):
-    """Max reflectivity on a shared ground-range and azimuth grid."""
-    effective_earth = 6371008.8 * 4 / 3
-    azimuths = np.arange(720) * 0.5
-    gate_width, gates = 250, 1840
-    tangent = np.tan(np.arange(gates) * gate_width / effective_earth)
-    merged = np.zeros((len(azimuths), gates), dtype=np.uint8)
-    for meta, codes in sweeps:
-        tilt = np.deg2rad(meta["nominalElevation"])
-        slant_range = effective_earth * tangent / (np.cos(tilt) - np.sin(tilt) * tangent)
-        gate = np.floor((slant_range - meta["firstGateMeters"]) / meta["gateWidthMeters"] + 0.5).astype(int)
-        in_range = (gate >= 0) & (gate < meta["gates"])
-        angles = np.asarray(meta["azimuths"])
-        right = np.searchsorted(angles, azimuths)
-        previous, following = (right - 1) % len(angles), right % len(angles)
-        rays = np.where((azimuths - angles[previous]) % 360 <= (angles[following] - azimuths) % 360,
-                        previous, following)
-        merged[:, in_range] = np.maximum(merged[:, in_range], codes[np.ix_(rays, gate[in_range])])
-    first = sweeps[0][0]
-    stamp = datetime.fromisoformat(volume_time.replace("Z", "+00:00"))
-    meta = {key: first[key] for key in ("site", "latitude", "longitude", "vcp")}
-    meta.update(id=stamp.strftime("%Y%m%d%H%M%S") + "000", time=volume_time,
-                endTime=max(meta["endTime"] for meta, _ in sweeps),
-                gates=gates, firstGateMeters=0, gateWidthMeters=gate_width, azimuthSpacing=0.5,
-                azimuths=azimuths.tolist(), nominalElevation=None, groundRange=True,
-                sweepCount=len(sweeps),
-                elevations=sorted({meta["nominalElevation"] for meta, _ in sweeps}))
-    return meta, packet(meta, merged)
-
-
-def archive_products(radials, site, volume_time):
-    from metpy.io.nexrad import END_VOLUME, START_ELEVATION
-
-    sweeps, _ = assemble_sweeps(radials, site, all_tilts=True)
-    base = []
-    for meta, values in sweeps:
-        if meta.pop("baseCut"):
-            base.append((meta, packet(meta, values)))
-    if not base:
-        raise ValueError("No complete base reflectivity sweep in archive volume")
-    products = {"base": base}
-    if (len({meta["nominalElevation"] for meta, _ in sweeps}) >= 2
-            and radials[-1].header.rad_status & END_VOLUME
-            and len(sweeps) == sum(bool(radial.header.rad_status & START_ELEVATION) for radial in radials)):
-        products["composite"] = [composite(sweeps, volume_time)]
-    return products
-
-
-def manifest(frames, now, site, palette, product="base"):
+def manifest(frames, now, site, palette):
     # Keep every available scan in the time window, regardless of scan frequency.
     start = now - timedelta(hours=2)
     frames = [frame for frame in frames if start <= datetime.fromisoformat(frame["time"].replace("Z", "+00:00")) <= now]
     frames.sort(key=lambda frame: frame["time"])
-    elevation = frames[-1]["elevationDegrees"] if frames and product != "base" else None
-    if product == "base":
-        elevation = min((frame.get("elevationDegrees", 0.5) for frame in frames), default=0.5)
-        frames = [frame for frame in frames if frame.get("elevationDegrees", 0.5) == elevation]
+    elevation = min((frame.get("elevationDegrees", 0.5) for frame in frames), default=0.5)
+    frames = [frame for frame in frames if frame.get("elevationDegrees", 0.5) == elevation]
     return {"site": site, "siteName": SITES[site]["name"], "center": SITES[site]["center"],
             "zoom": SITES[site]["zoom"], "frames": frames, "palette": palette,
             "renderVersion": VERSION, "windowStart": iso(start), "windowEnd": iso(now),
-            "checkedAt": iso(now), "product": VOLUME_PRODUCTS.get(product, "Level II reflectivity"), "elevationDegrees": elevation,
+            "checkedAt": iso(now), "product": "Level II reflectivity", "elevationDegrees": elevation,
             "source": "NOAA/NWS Level II via NSF Unidata public archive and real-time chunks"}
 
 
@@ -293,11 +235,6 @@ def collect_site(store, now, site, palette, budget=45):
     initial = previous.get("renderVersion") != VERSION or not previous.get("frames")
     deadline = time.monotonic() + (max(budget, 120) if initial else budget)
     frames = {frame["id"]: frame for frame in previous.get("frames", [])} if previous.get("renderVersion") == VERSION else {}
-    extra_frames = {}
-    for product in VOLUME_PRODUCTS:
-        saved = store.read_json(f"live/radar-{site}-{product}.json") or {}
-        extra_frames[product] = {frame["id"]: frame for frame in saved.get("frames", [])
-                                 if saved.get("renderVersion") == VERSION}
     state_key = f"live/radar-state-{site}.json"
     state = store.read_json(state_key) or {}
     if state.get("version") != VERSION:
@@ -320,34 +257,25 @@ def collect_site(store, now, site, palette, budget=45):
             store.write_json(f"live/radar-{site}.json", data)
         store.write_json(state_key, state)
 
-    def save(items, product="base"):
-        selected = frames if product == "base" else extra_frames[product]
-        directory = f"radar/{VERSION}/{site}" + ("" if product == "base" else f"/{product}")
+    def save(items):
+        directory = f"radar/{VERSION}/{site}"
         for meta, data in items:
             if not now-timedelta(hours=2) <= datetime.fromisoformat(meta["time"].replace("Z", "+00:00")) <= now:
                 continue
-            if meta["id"] in selected:
+            if meta["id"] in frames:
                 continue
             key = f"{directory}/{meta['id']}.bin"
             store.write(key, data, "application/octet-stream")
             frame = {k: meta[k] for k in ("id", "time", "endTime", "gateWidthMeters", "azimuthSpacing", "vcp")}
             frame.update(elevationDegrees=meta["nominalElevation"], url=f"/api/prepared/{key}")
-            if product == "composite":
-                frame.update(sweepCount=meta["sweepCount"], elevations=meta["elevations"])
-            selected[meta["id"]] = frame
-            if product == "base":
-                publish()
+            frames[meta["id"]] = frame
+            publish()
 
     def save_archive(row):
-        radials = decode(fetch(ARCHIVE + row["key"]), all_tilts=True)
-        for product, items in archive_products(radials, site, row["time"]).items():
-            save(items, product)
-        # Publish the extension manifests before marking the volume complete.
-        for product, selected in extra_frames.items():
-            data = manifest(selected.values(), now, site, palette, product)
-            if data["frames"]:
-                data.update(historyPending=len(volumes)-len(state["archives"])-1, collectionErrors=failures)
-                store.write_json(f"live/radar-{site}-{product}.json", data)
+        items, _ = consume(decode(fetch(ARCHIVE + row["key"])), site)
+        if not items:
+            raise ValueError("No complete base reflectivity sweep in archive volume")
+        save(items)
         state["archives"].append(row["key"])
         publish()
 

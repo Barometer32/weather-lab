@@ -74,3 +74,59 @@ def test_lifecycle_extension_rejects_wrong_bucket_and_unrecognized_policy():
         extend({'name':'unrelated-data'}, 'weather-data')
     with pytest.raises(ValueError, match='Unexpected bucket lifecycle'):
         extend({'name':'weather-data','lifecycle':{'rule':'unrecognized'}}, 'weather-data')
+
+
+def test_minute_tick_adds_only_latest_and_preserves_loop():
+    from io import BytesIO
+    from PIL import Image
+    import collector
+    store = MemoryStore()
+    key = "live/satellite-truecolor.json"
+    prefix = BASE + "/truecolor/S_Minnesota.truecolor."
+    urls = [prefix + (NOW-timedelta(minutes=i*5+4)).strftime("%Y%m%d.%H%M%S") + ".jpg" for i in range(26)]
+    old = parse_loop(" ".join(urls[2:]), "truecolor", NOW)
+    old.update(checkedAt=NOW.isoformat(), boundarySources={"map": "/api/prepared/map"})
+    store.write_json(key, old)
+    buf = BytesIO()
+    Image.new("RGB", (1600, 900)).save(buf, "JPEG")
+    now = NOW + timedelta(minutes=1)
+    html = " ".join(urls).encode()
+    with patch("collector.collect_radar_site", return_value={"frames": 30}) as radar, \
+            patch("app.download", side_effect=[html, buf.getvalue(), html]) as download:
+        assert collector.collect_minute(store, NOW) == {"frames": 30}
+        download.assert_not_called()
+        assert collector.collect_minute(store, now) == {"frames": 30}
+        updated = store.read_json(key)
+        assert len(updated["frames"]) == 24
+        assert updated["frames"][-1]["url"].endswith("20261111194100.jpg")
+        assert updated["boundaries"] == ["/api/prepared/map"]
+        assert updated["unavailableImages"] == 1
+        store.writes.clear()
+        collector.collect_minute(store, now + timedelta(minutes=1))
+        assert store.writes == []
+        assert [c.args[0] for c in download.call_args_list] == [page_url("truecolor"), urls[0], page_url("truecolor")]
+        assert radar.call_count == 3
+
+
+def test_quick_check_failure_does_not_fail_radar_or_overwrite_satellite():
+    import collector
+    store = MemoryStore()
+    with patch("collector.collect_radar_site", return_value={"frames": 22}), patch("app.download", side_effect=TimeoutError):
+        assert collector.collect_minute(store, NOW+timedelta(minutes=2)) == {"frames": 22}
+    assert not store.writes and not collector.locks["satellite"].locked()
+
+
+def test_slower_backfill_keeps_newer_publication():
+    import collector
+    store = MemoryStore()
+    key = "live/satellite-truecolor.json"
+    prefix = BASE + "/truecolor/S_Minnesota.truecolor."
+    old = prefix + "20261111.193600.jpg"
+    newest = parse_loop(prefix+"20261111.194100.jpg", "truecolor", NOW)
+    newest["checkedAt"] = (NOW+timedelta(minutes=1)).isoformat()
+    store.write_json(key, newest)
+    with patch("app.download", side_effect=[old.encode(), b"bad image"]):
+        collector.collect_product(store, "truecolor", NOW)
+    result = store.read_json(key)
+    assert result["frames"] == newest["frames"]
+    assert result["checkedAt"] == newest["checkedAt"]

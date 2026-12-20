@@ -6,14 +6,15 @@ window.WeatherPrepared = (() => {
   const images=new Map(),radars=new Map();
   const current="/api/current",metarLoop="/api/station-plots?view=loop";
   const radarManifest="/api/radar?site=KMPX",satelliteManifest="/api/satellite/truecolor";
-  const radarComposite=radarManifest+"&product=composite";
+
   const airQuality="/api/air-quality";
-  const paths=[current,metarLoop,radarManifest,"/api/forecast",satelliteManifest,airQuality,radarComposite];
+  const paths=[current,metarLoop,radarManifest,"/api/forecast",satelliteManifest,airQuality];
   const defaultImagery=[radarManifest,satelliteManifest,airQuality];
   const hour=3600000;
   const maxSavedAge=url=>url===current||url===metarLoop?12*hour:6*hour;
   function fresh(url, stamp) {
     const now = Date.now();
+    if (url === satelliteManifest) return now-stamp < 8000;
     if (url === "/api/forecast") {
       const clock = window.WeatherSun?.now?.() ?? now;
       const slot = ms => Math.floor((ms-60_000)/(15*60_000));
@@ -26,6 +27,7 @@ window.WeatherPrepared = (() => {
   disk().then(cache=>cache&&Promise.all([
     cache.delete("/api/tempest",{ignoreSearch:true}),
     cache.delete("/api/conditions",{ignoreSearch:true}),
+    cache.delete(radarManifest+"&product=composite"),
     cache.delete("/api/satellite/13"),
     cache.delete("/api/satellite/02",{ignoreSearch:true}),
     cache.delete("/api/satellite/ntmicro",{ignoreSearch:true}),
@@ -61,7 +63,7 @@ window.WeatherPrepared = (() => {
         const started=Date.now();
         // Do not let one stalled forecast request block every later refresh.
         const options={cache:"no-store"};
-        if((url==="/api/forecast"||url===metarLoop) && window.AbortSignal?.timeout) options.signal=window.AbortSignal.timeout(15000);
+        if((url==="/api/forecast"||url===metarLoop||url===satelliteManifest) && window.AbortSignal?.timeout) options.signal=window.AbortSignal.timeout(15000);
         const response=await fetch(url,options),data=await response.json();
         if(!response.ok)throw Error(data.error||"Prepared weather data unavailable.");
         if((url===current||url===metarLoop)&&data.serverTime)window.WeatherSun?.sync(data.serverTime,started);

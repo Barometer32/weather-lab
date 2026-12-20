@@ -25,6 +25,25 @@ class BucketStore:
         value = self.read(key)
         return json.loads(value) if value is not None else None
 
+    def update_json(self, key, merge):
+        """Merge a manifest without losing updates from a concurrent collector."""
+        from google.api_core.exceptions import NotFound, PreconditionFailed
+        for attempt in range(3):
+            blob = self.bucket.blob(key)
+            try:
+                previous = json.loads(blob.download_as_bytes(timeout=8))
+                generation = int(blob.generation)
+            except NotFound:
+                previous, generation = None, 0
+            blob.cache_control = "no-cache"
+            try:
+                blob.upload_from_string(json.dumps(merge(previous)).encode(), content_type="application/json",
+                                        if_generation_match=generation, timeout=8)
+                return
+            except PreconditionFailed:
+                if attempt == 2:
+                    raise
+
     def write_json(self, key, value):
         self.write(key, json.dumps(value).encode(), "application/json")
 

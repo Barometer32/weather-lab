@@ -17,8 +17,6 @@ function wind(w) {
 function cell(row, text) { const td = document.createElement("td"); td.textContent = text; row.append(td); }
 let map, nativeLayer, frames = [], overlays = [], index = 0, radarBusy = false, radarRequest = 0;
 const radarSite = "KMPX";
-let radarProduct = "base";
-$("radar-product").value = radarProduct;
 let radarPalette = [],radarSaved=false,radarQueued=false,satelliteSaved=false,satelliteQueued=false;
 const radarViews = {KMPX:{center:[44.925,-93.462],zoom:8}};
 const radarLayers = new Map();
@@ -26,14 +24,7 @@ function showFrame(n) {
   if (!overlays.length) return;
   index = (n + overlays.length) % overlays.length;
   nativeLayer.setFrame(overlays[index],radarPalette);
-  const {elevationDegrees,sweepCount}=frames[index];
-  if(radarProduct==="composite") {
-    $("radar-eyebrow").textContent=`${radarSite} · COMPOSITE REFLECTIVITY · ${sweepCount} SWEEPS`;
-  } else {
-    $("radar-eyebrow").textContent=`${radarSite} · ${elevationDegrees}° BASE REFLECTIVITY`;
-    const option=$("radar-product").selectedOptions[0];
-    option.textContent=`Lowest tilt (${elevationDegrees}°)`;
-  }
+  $("radar-eyebrow").textContent = `${radarSite} · LOWEST TILT · ${frames[index].elevationDegrees}° BASE REFLECTIVITY`;
   $("timeline").value = String(index);
   $("timeline").style.setProperty("--progress", `${frames.length > 1 ? index / (frames.length - 1) * 100 : 0}%`);
   $("timeline").setAttribute("aria-valuetext", `${central.format(new Date(frames[index].time))}, scan ${index + 1} of ${frames.length}`);
@@ -76,25 +67,15 @@ function renderRadarLegend(palette) {
   $("legend").append(bar,ticks,label);
 }
 async function loadRadar(force = false) {
-  const product = $("radar-product").value;
-  const changed = product !== radarProduct;
-  if (radarBusy && !changed) return;
+  if (radarBusy) return;
   const request = ++radarRequest;
-  if (changed) {
-    radarProduct = product;
-    frames = []; overlays = []; index = 0; radarQueued = false; radarLayers.clear();
-    nativeLayer?.clear();
-    $("radar-eyebrow").textContent = `${radarSite} · ${$("radar-product").selectedOptions[0].textContent.toUpperCase()}`;
-    $("radar-time").textContent = "Loading selected product…";
-    $("timeline").disabled = true;
-  }
   const selectedTime = frames[index]?.time, followLatest = !frames.length || index === frames.length-1;
   const showInitial = !overlays.length;
   radarBusy = true; $("refresh-radar").disabled = true;
   try {
     initMap();
     $("radar-status").textContent = `Checking latest ${radarSite} scans…`;
-    const endpoint = `/api/radar?site=${radarSite}` + (product === "base" ? "" : `&product=${product}`);
+    const endpoint = `/api/radar?site=${radarSite}`;
     const data = await window.WeatherPrepared.read(endpoint,{force});
     if (request !== radarRequest) return;
     renderRadarLegend(data.palette); radarPalette=data.palette;radarSaved=!!data._savedCopy;
@@ -217,7 +198,10 @@ async function loadForecast(force = false) {
 }
 
 let satelliteMap, satelliteFrames = [], satelliteOverlays = [], satelliteBoundaries = [], satelliteIndex = 0;
-let satelliteRequest = 0, satelliteBusy = false;
+let satelliteRequest = 0, satelliteBusy = false, satelliteSignature = "";
+function loopSignature(data) {
+  return JSON.stringify([data.frames.map(frame=>frame.url),data.boundaries,data.stale,data.unavailableImages,!!data._savedCopy]);
+}
 const satelliteLayers = new Map();
 let satelliteBoundaryKey;
 const satelliteBounds = [[0,0],[900,1600]];
@@ -264,7 +248,7 @@ async function loadSatellite(force = false) {
   satelliteBusy = true;
   $("refresh-satellite").disabled = true;
   $("satellite-timeline").disabled = true;
-  const showInitial = !satelliteOverlays.length;
+
   try {
     initSatelliteMap();
     $("satellite-status").textContent = "Loading local satellite imagery…";
@@ -295,7 +279,13 @@ async function loadSatellite(force = false) {
             entry = {frame,overlay}; satelliteLayers.set(frame.url,entry);
           }
           loaded.push(entry);
-          if (showInitial && (!satelliteFrames.length || frame.time > satelliteFrames[satelliteIndex].time)) { satelliteFrames=[entry.frame]; satelliteOverlays=[entry.overlay]; showSatelliteFrame(0); }
+          // Show a newly available image without waiting for any older gaps.
+          if (followLatest && (!satelliteFrames.length || frame.time > satelliteFrames[satelliteIndex].time)) {
+            satelliteFrames.push(entry.frame);
+            satelliteOverlays.push(entry.overlay);
+            $("satellite-timeline").max = String(satelliteFrames.length - 1);
+            showSatelliteFrame(satelliteFrames.length - 1);
+          }
         } catch (_) { failures++; }
         completed++;
         if (request === satelliteRequest) $("satellite-status").textContent = `Latest image ready · loading loop ${completed}/${data.frames.length} images…`;
@@ -312,12 +302,14 @@ async function loadSatellite(force = false) {
     $("satellite-timeline").disabled = satelliteFrames.length < 2;
     const restored = !followLatest && selectedTime ? satelliteFrames.findIndex(f => new Date(f.time) >= new Date(selectedTime)) : -1;
     showSatelliteFrame(restored >= 0 ? restored : satelliteFrames.length - 1);
+    satelliteSignature = failures ? "" : loopSignature(data);
     const first = new Date(satelliteFrames[0].time), last = new Date(satelliteFrames.at(-1).time), age = (Date.now() - last.getTime()) / 60000;
     const unavailable = failures + (data.unavailableImages || 0);
     const gaps = satelliteFrames.some((f,i) => i && new Date(f.time) - new Date(satelliteFrames[i-1].time) > 15 * 60000);
     $("satellite-status").textContent = `${data.label} · Latest ${satelliteFrames.length}/24 images · ${central.format(first)} to ${central.format(last)}${unavailable ? ` · ${unavailable} images unavailable` : ""}${gaps ? " · Some images are missing" : ""}${age > 20 ? ` · Latest image is ${Math.round(age)} minutes old` : ""}${data.stale ? " · Background updates delayed" : ""}`;
   } catch (error) {
     if (request !== satelliteRequest) return;
+    satelliteSignature = "";
     $("satellite-status").textContent = error.message;
     $("satellite-time").textContent = satelliteOverlays.length ? "Previous satellite loop · refresh failed" : "Satellite unavailable";
     $("satellite-timeline").disabled = satelliteOverlays.length < 2;
@@ -368,7 +360,14 @@ selectTab(tabs[0]);
 window.addEventListener("pageshow",event=>{if(event.persisted)selectTab(tabs[0]);});
 setTimeout(()=>window.WeatherPrepared.prime(),0);
 setInterval(()=>{if(!document.hidden&&!$("radar").hidden)loadRadar();},30000);
-setInterval(()=>{if(!document.hidden&&!$("satellite").hidden)loadSatellite();},60000);
+// Poll only the small manifest. The subscriber loads changed frames.
+setInterval(()=>{
+  if(document.hidden || $("satellite").hidden || satelliteBusy) return;
+  window.WeatherPrepared.read("/api/satellite/truecolor",{force:true}).catch(()=>{
+    satelliteSignature = "";
+    $("satellite-status").textContent = "Satellite refresh delayed · retrying automatically";
+  });
+},15000);
 
 // Expiry is local. Read the prepared forecast a minute after each quarter-hour
 // collection so opening the page just before collection cannot add another cycle.
@@ -389,7 +388,6 @@ window.addEventListener("online", refreshVisibleForecast);
 
 $("refresh-satellite").addEventListener("click",()=>loadSatellite(true));
 
-$("radar-product").addEventListener("change",()=>loadRadar());
 $("satellite-timeline").addEventListener("input",event=>showSatelliteFrame(Number(event.target.value)));
 $("satellite-save-view").addEventListener("click",()=>{
   if(!satelliteMap)return;
@@ -413,14 +411,13 @@ document.addEventListener("visibilitychange",()=>{
 });
 
 
-for(const product of ["base","composite"]){
-  const endpoint="/api/radar?site=KMPX"+(product==="base"?"":`&product=${product}`);
-  window.WeatherPrepared.subscribe(endpoint,()=>{
-    if(radarProduct===product&&!$("radar").hidden){if(radarBusy)radarQueued=true;else loadRadar();}
-  });
-}
-window.WeatherPrepared.subscribe("/api/satellite/truecolor",()=>{
-  if(!$("satellite").hidden){if(satelliteBusy)satelliteQueued=true;else loadSatellite();}
+window.WeatherPrepared.subscribe("/api/radar?site=KMPX",()=>{
+  if(!$("radar").hidden){if(radarBusy)radarQueued=true;else loadRadar();}
+});
+window.WeatherPrepared.subscribe("/api/satellite/truecolor",data=>{
+  if($("satellite").hidden || document.hidden) return;
+  if(satelliteBusy) satelliteQueued=true;
+  else if(loopSignature(data)!==satelliteSignature) loadSatellite();
 });
 window.WeatherPrepared.subscribe("/api/forecast", acceptForecast);
 window.addEventListener("weather-layout-resize",()=>{

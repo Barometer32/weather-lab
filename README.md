@@ -26,6 +26,8 @@ GitHub branch: `experimental-airport-plots`.
 | weather-live-forecast | /collect/forecast (NWS text) |
 | weather-live-air-quality | /collect/air-quality |
 
+The radar job runs every minute. Between the five-minute satellite updates it also checks the True Color listing in parallel and saves only a new latest frame. The satellite job still fills gaps in the 24-frame loop and refreshes boundaries. The visible satellite page checks the prepared list every 15 seconds. The timestamp is the source observation time, which precedes publication.
+
 Airport reports for CURRENT and CLOUDS are checked every two minutes, with an additional check at :05. The forecast collector runs every 15 minutes. The visible forecast refreshes a minute after each quarter hour. Expired periods drop off locally, including when the page wakes up. Page views read saved objects without triggering collection.
 
 ## Operate

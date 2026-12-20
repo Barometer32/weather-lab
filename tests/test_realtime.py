@@ -29,6 +29,9 @@ class MemoryStore:
         raw = self.read(key)
         return json.loads(raw) if raw is not None else None
 
+    def update_json(self, key, merge):
+        self.write_json(key, merge(self.read_json(key)))
+
     def write_json(self, key, data):
         self.write(key, json.dumps(data).encode(), "application/json")
 

@@ -63,17 +63,14 @@ def check_layout(base):
     assert '/static/metar-views.js?v=cloud-freeze-v1' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=early-clouds-v1' in html
+    assert '/static/prepared-data.js?v=lowest-live-v1' in html
     assert '/static/sun-angle.js?v=forecast-clock-v2' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html
     assert 'id="satellite-product"' not in html and '<h1>True Color</h1>' in html
-    assert '/static/app.js?v=truecolor-v2' in html
+    assert '/static/app.js?v=lowest-live-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
-    radar_menu = html.split('id="radar-product"', 1)[1].split("</select>", 1)[0]
-    assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]
-    assert '<option value="base" selected>Lowest tilt (0.5°)</option>' in radar_menu
-    assert '<option value="composite">Composite</option>' in radar_menu
+    assert 'id="radar-product"' not in html and "KMPX · LOWEST TILT" in html
     assert '/static/style.css?v=core-tabs-v1' in html
     assert 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
@@ -83,7 +80,7 @@ def check_layout(base):
     assert "nws-travel.js" not in html and "lamp-hourly.js" not in html
     assert 'id="forecast-hourly"' not in html and 'forecast-switch' not in html
     assert 'tempest' not in html.lower()
-    print("Verified CURRENT opens first and radar offers Lowest tilt (0.5°) and Composite.")
+    print("Verified CURRENT opens first and radar shows only the lowest tilt.")
 
 
 def check_hourly(base, *, complete_current=False):
@@ -144,7 +141,6 @@ def check_removed(base):
 def check_products(base, radar_only=False):
     """Verify every retained tab reads fresh prepared data and saved imagery."""
     products = [("RADAR", "/api/radar?site=KMPX", "frames"),
-                ("RADAR Composite", "/api/radar?site=KMPX&product=composite", "frames"),
                 ("SATELLITE True Color", "/api/satellite/truecolor", "frames"),
                 ("FORECAST", "/api/forecast", "periods"),
                 ("AIR Q", "/api/air-quality", "frames")]
@@ -154,8 +150,9 @@ def check_products(base, radar_only=False):
         data = json.loads(read(base, path))
         assert data.get("checkedAt") and data.get("stale") is False, f"{name}: background data is stale"
         assert data.get(items), f"{name}: no prepared {items}"
-        if path.endswith("product=composite"):
-            assert all(frame["sweepCount"] >= 2 and len(frame["elevations"]) >= 2 for frame in data["frames"])
+        if path.startswith("/api/radar?"):
+            assert data["elevationDegrees"] in (0.3, 0.5)
+            assert all(frame["elevationDegrees"] == data["elevationDegrees"] for frame in data["frames"])
         if path.startswith("/api/satellite/"):
             assert [product["id"] for product in data["products"]] == ["truecolor"]
         if path == "/api/satellite/truecolor":
