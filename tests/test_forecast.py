@@ -190,6 +190,41 @@ class ForecastTests(unittest.TestCase):
         with patch("app.download",side_effect=TimeoutError),self.assertRaises(TimeoutError):collector.collect_forecast(store,NOW)
         self.assertEqual(store.read("live/forecast.json"),before)
 
+    def test_official_point_api_backs_up_both_mapclick_formats(self):
+        from nws_forecast import POINT_URL, POINT_FEED
+        url = "https://api.weather.gov/gridpoints/MPX/100,70/forecast"
+        point = {"properties":{"forecast":url}}
+        body = {"properties":{"updateTime":"2026-10-09T16:20:00Z","generatedAt":"2026-10-09T16:49:00Z",
+            "periods":[{"startTime":"2026-10-09T11:00:00-05:00","endTime":"2026-10-09T18:00:00-05:00",
+                        "name":"Today","isDaytime":True,"temperature":66,"temperatureUnit":"F",
+                        "detailedForecast":"Partly cloudy. Temperature falling to around 54 by 5pm.",
+                        "probabilityOfPrecipitation":{"value":0}}]}}
+        store = MemoryStore()
+        with patch("app.download",side_effect=[TimeoutError, b'{}', json.dumps(point), json.dumps(body)]) as upstream:
+            collector.collect_forecast(store, NOW)
+        self.assertEqual([c.args[0] for c in upstream.call_args_list],[SOURCE_URL,FORECAST_URL,POINT_URL,url])
+        saved = store.read_json("live/forecast.json")
+        self.assertEqual(saved["forecastFeed"], POINT_FEED)
+        self.assertEqual(saved["updatedAt"], body["properties"]["updateTime"])
+        self.assertEqual(saved["periods"][0]["endTime"], body["properties"]["periods"][0]["endTime"])
+        self.assertEqual(saved["periods"][0]["temperature"],54)
+        self.assertEqual(saved["periods"][0]["precipChancePct"],0)
+
+    def test_failed_checks_keep_issuance_and_report_only_source_status(self):
+        from urllib.error import HTTPError
+        store = MemoryStore()
+        data = normalize_forecast(document(),NOW)
+        data["checkedAt"] = weather.iso(NOW)
+        store.write_json("live/forecast.json",data)
+        later = NOW + timedelta(hours=1)
+        with patch("app.download",side_effect=HTTPError("url",403,"Forbidden",None,None)), self.assertRaises(HTTPError):
+            collector.collect_forecast(store,later)
+        with patch("app.get_store",return_value=store),patch("app.utcnow",return_value=later):
+            result = app.test_client().get("/api/forecast").json
+        self.assertTrue(result["stale"])
+        self.assertEqual(result["checkedAt"],data["checkedAt"])
+        self.assertEqual(result["lastFailedAttempt"]["sources"],{"text":403,"json":403,"point":403})
+
     def test_upstream_error_is_reported(self):
         with patch("app.get_store",return_value=None),patch("app.download",side_effect=TimeoutError):
             self.assertEqual(app.test_client().get("/api/forecast").status_code,502)

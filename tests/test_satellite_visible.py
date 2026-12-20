@@ -26,8 +26,8 @@ def test_true_color_source_keeps_latest_24_and_ignores_visible_red_images():
 
 def test_satellite_reads_prepared_data_for_only_the_supported_products():
     store = MemoryStore()
-    retained = ['truecolor', 'ntmicro']
-    retired = {'02': 'Visible (red)', 'dcphase': 'Day Cloud Phase'}
+    retained = ['truecolor']
+    retired = {'ntmicro': 'NT Microphysics', '02': 'Visible (red)', 'dcphase': 'Day Cloud Phase'}
     for product in retained:
         saved = parse_loop(f'{BASE}/{product}/S_Minnesota.{product}.20261111.194100.jpg', product, NOW)
         saved['products'].extend({'id': key, 'label': label} for key, label in retired.items())

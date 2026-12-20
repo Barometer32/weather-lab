@@ -54,16 +54,16 @@ const flush=()=>new Promise(r=>setImmediate(r));
  for(const url of ['/api/current','/api/station-plots?view=loop',radarUrl,'/api/satellite/truecolor','/api/forecast','/api/air-quality']){
   await cache.put(url,new Response('{"saved":true}',{headers:{'X-Weather-Saved-At':String(Date.now()-3*hour)}}));
  }
- const ntMicro='/api/satellite/ntmicro';
- await cache.put(ntMicro,new Response('{"expired":true}',{headers:{'X-Weather-Saved-At':String(Date.now()-7*hour)}}));
+ const expired=radarUrl+'&product=composite';
+ await cache.put(expired,new Response('{"expired":true}',{headers:{'X-Weather-Saved-At':String(Date.now()-7*hour)}}));
  const returning=setup(()=>Promise.resolve(new Response('{"fresh":true}')));
  const savedVisit=setup(()=>Promise.reject(Error('Slow connection')));
- for(const url of [...cacheRows.keys()].filter(url=>url!==ntMicro)){
+ for(const url of [...cacheRows.keys()].filter(url=>url!==expired)){
   const data=await savedVisit.api.read(url);
   assert.equal(data.saved,true,`${url} can paint after three hours away`);
   assert.equal(data._savedCopy,true);
  }
- assert.equal((await returning.api.read(ntMicro)).fresh,true,'expired imagery waits for a new snapshot');
+ assert.equal((await returning.api.read(expired)).fresh,true,'expired imagery waits for a new snapshot');
  await flush();
  cacheRows.clear();
  await assert.rejects(c.api.read('/api/observation-stations?view=mesonet'),/Unknown prepared/);
@@ -84,12 +84,12 @@ const flush=()=>new Promise(r=>setImmediate(r));
  assert.ok(!warm.requests.includes('/api/observations/rtma'),'startup never fetches the retired RTMA trial');
  assert.ok(deleted.includes('/api/expmetar'),'retired experimental map cache is cleared');
  assert.ok(!warm.requests.some(url=>url.startsWith('/api/nws/')),'travel weather is fetched only on demand');
- for(const url of ['/api/hrmetar','/api/hourly','/api/lamp']){
+ for(const url of ['/api/hrmetar','/api/hourly','/api/lamp','/api/satellite/ntmicro']){
   await assert.rejects(warm.api.read(url),/Unknown prepared/);
   assert.ok(!warm.requests.includes(url)&&deleted.includes(url),'retired data is cleared');
  }
  assert.ok(!warm.requests.includes('/api/rtmetar')&&!warm.requests.includes('/api/mesonet'),'startup never requests retired station products');
- assert.ok(['/api/station-plots?view=loop','/api/forecast','/api/air-quality','/api/radar?site=KMPX','/api/satellite/truecolor',ntMicro].every(url=>warm.requests.includes(url)),'default and retained views prime their prepared manifests');
+ assert.ok(['/api/station-plots?view=loop','/api/forecast','/api/air-quality','/api/radar?site=KMPX','/api/satellite/truecolor'].every(url=>warm.requests.includes(url)),'default and retained views prime their prepared manifests');
  assert.ok(!warm.requests.includes('/api/satellite/02')&&deleted.includes('/api/satellite/02'),'the retired Visible Red manifest is cleared and never requested');
  assert.equal(warm.requests[0],'/api/current','the default tab starts its prepared read first');
  assert.ok(!warm.requests.includes('/api/airport-observations')&&!warm.requests.includes('/api/rapmet'),'removed observations and RAPMET do not preload');

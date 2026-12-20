@@ -173,7 +173,7 @@ def snapshot(rows, now, checked_at=None):
 
 
 def ready_plot_frames(history):
-    """Return the newest complete four-hour loop accepted by the viewer."""
+    """Advance as soon as four consecutive hours have real airport reports."""
     for end in range(len(history), 3, -1):
         frames = history[end-4:end]
         if not all(frame.get("stations") for frame in frames):
@@ -181,23 +181,18 @@ def ready_plot_frames(history):
         hours = [datetime.fromisoformat(frame["hour"].replace("Z", "+00:00")) for frame in frames]
         if any(b - a != timedelta(hours=1) for a, b in zip(hours, hours[1:])):
             continue
-        station_ids = [{s["station"] for s in frame["stations"]} for frame in frames]
-        expected = set.intersection(*station_ids[:3])
-        seen = expected & station_ids[3]
-        if len(expected) >= 20 and len(seen) / len(expected) < .90:
-            continue
         return frames
     return []
 
 
 def display_frames(history, now):
-    """Hold fallback reports until the routine report's arrival window ends."""
-    from app import primary_hourly_report
+    """Plot routine observations immediately. Hold special reports until :05."""
     frames = []
     for frame in history:
         hour = datetime.fromisoformat(frame["hour"].replace("Z", "+00:00"))
         if now < hour + CURRENT_GRACE:
-            stations = [row for row in frame["stations"] if primary_hourly_report(report_from_row(row))]
+            stations = [row for row in frame["stations"] if row.get("reportType") == "METAR"
+                        and not str(row.get("rawOb", "")).lstrip().startswith("SPECI")]
             frame = {**frame, "stations": stations}
         frames.append(frame)
     return frames

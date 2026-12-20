@@ -1,4 +1,5 @@
 """Deploy a tested immutable image to the existing Central services only."""
+import json
 import os
 import re
 import sys
@@ -10,7 +11,7 @@ from move_to_central import (CENTRAL, COLLECTOR, IMAGE, PROJECT, REGION, SITE, W
 from verify_weather_release import check_hourly, check_layout, check_products, read, read_bytes
 
 
-def verify(url):
+def verify(url, *, delayed_forecast=None):
     check_layout(url)
     assets = re.findall(r'(?:src|href)="(/static/[^"]+\.(?:js|css)(?:\?[^"]*)?)"', read(url, "/"))
     require(assets, "No site assets")
@@ -19,10 +20,10 @@ def verify(url):
         require(".." not in path.split("/") and read_bytes(url, asset) == Path(path).read_bytes(),
                 "Asset not ready "+path)
     check_hourly(url)
-    check_products(url)
+    check_products(url, delayed_forecast=delayed_forecast)
 
 
-def deploy(image):
+def deploy(image, *, delayed_forecast=None):
     require(__debug__ and REGION == "us-central1" and PROJECT == "weather-lab-rebuild-261208",
             "Wrong project or region")
     require(re.fullmatch(re.escape(IMAGE.split("@")[0])+r"@sha256:[0-9a-f]{64}", image),
@@ -43,6 +44,11 @@ def deploy(image):
             preview = next(t["url"] for t in status["traffic"]
                            if t.get("tag") == tag and t.get("revisionName") == revisions[n])
             retry("Checking candidate HTML", lambda: check_layout(preview))
+    def check(url):
+        if delayed_forecast:
+            return verify(url, delayed_forecast=delayed_forecast)
+        return verify(url)
+
     changes = []
     try:
         for n in (COLLECTOR, WEB):
@@ -51,8 +57,8 @@ def deploy(image):
             traffic(n, revisions[n])
             require(active(service(n, REGION)) == revisions[n], "Traffic not ready for "+n)
             if n == COLLECTOR:
-                retry("Checking candidate and prepared data", lambda: verify(preview), 8, 10)
-        retry("Checking public site", lambda: verify(SITE), 5, 8)
+                retry("Checking candidate and prepared data", lambda: check(preview), 8, 10)
+        retry("Checking public site", lambda: check(SITE), 5, 8)
     except BaseException:
         for n in reversed(changes):
             try:
@@ -72,4 +78,8 @@ def deploy(image):
 
 
 if __name__ == "__main__":
-    deploy(sys.argv[1])
+    # Only this repair may start during the existing Hopkins feed interruption.
+    before = None
+    if Path("release/production").read_text().strip() == "hopkins-fallback-early-clouds-truecolor-20261220":
+        before = json.loads(read(SITE, "/api/forecast"))
+    deploy(sys.argv[1], delayed_forecast=before if before and before.get("stale") else None)

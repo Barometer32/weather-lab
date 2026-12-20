@@ -147,6 +147,9 @@ def collect_metar_clouds(store, now):
                 publish_current(previous)
             return {"stations": len(previous["stations"]), "status": "already prepared for this check"}
     data = collect(weather.download, now, previous)
+    loop = prepared_loop(data)
+    if loop:
+        store.write_json(LOOP_KEY, loop)
     data["currentHistory"] = prepare_current_history(data, previous, now)
     last_backfill = previous.get("currentBackfillCheckedAt", "")
     if last_backfill:
@@ -160,9 +163,6 @@ def collect_metar_clouds(store, now):
             app.logger.warning("Could not backfill prior Twin Cities hours from the METAR archive")
     store.write_json("live/metar-clouds.json", data)
     publish_current(data)
-    loop = prepared_loop(data)
-    if loop:
-        store.write_json(LOOP_KEY, loop)
     # Incomplete collection never erases a previously usable prepared loop.
     return {"stations": len(data["stations"]), "routineReports": len(data["observationReports"]),
             "loopReady": loop is not None}
@@ -176,7 +176,13 @@ def collect_air_quality(store, now):
 def collect_forecast(store, now):
     from nws_forecast import current_periods, text_forecast_only, timestamp
     weather._cache.pop("nws-forecast", None)
-    data = weather.get_forecast(now)
+    failures = {}
+    try:
+        data = weather.get_forecast(now, failures=failures)
+    except Exception:
+        if failures:
+            store.write_json("live/forecast-failure.json", {"attemptedAt": weather.iso(now), "sources": failures})
+        raise
     previous = store.read_json("live/forecast.json")
     if (previous and previous.get("forecastVersion") == data["forecastVersion"]
             and current_periods(previous["periods"], now)

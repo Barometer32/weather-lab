@@ -51,7 +51,7 @@ def test_startup_requests_only_four_usable_hours_without_waiting_on_noaa():
     from datetime import timedelta
     from metar_clouds import iso
 
-    # The newest hour is populated, but not complete enough to replace the loop.
+    # One new station is sufficient to advance the loop without carrying over old reports.
     now = NOW.replace(minute=0)
     rows = [{'station': f'K{i:03}', 'lat': 43.27, 'lon': -91.74, 'time': iso(now-timedelta(hours=h, minutes=7)),
              'reportType': 'METAR', 'rawOb': f'K{i:03} 241753Z 27005KT 10SM CLR 20/10 A3000'}
@@ -62,7 +62,8 @@ def test_startup_requests_only_four_usable_hours_without_waiting_on_noaa():
         full = client.get('/api/station-plots').json
         compact = client.get('/api/station-plots?view=loop').json
     assert len(full['history']) == 12
-    assert compact['history'] == full['history'][-5:-1]
+    assert compact['history'] == full['history'][-4:]
+    assert compact['history'][-1]['airportCount'] == 1
     assert 'stations' not in compact
     assert compact['sourcePolicy'] == SOURCE_POLICY
     source.assert_not_called()

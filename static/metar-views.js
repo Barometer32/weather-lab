@@ -14,15 +14,11 @@ window.WeatherMetars = (() => {
   const isVisible=()=>selected&&!panel.hidden;
 
   function readyWindow(history){
-    // Stage partial arrivals outside the viewer. A new batch must retain at
-    // least 90% of airports present in each of the previous three hours.
+    // Advance on the first reports and fill in the same hour as more arrive.
     for(let end=history.length;end>=historyHours;end--){
       const frames=history.slice(end-historyHours,end);
       if(frames.some((f,i)=>!f.stations?.length||!Number.isFinite(Date.parse(f.hour))||
           (i>0&&Date.parse(f.hour)-Date.parse(frames[i-1].hour)!==3600000)))continue;
-      const sets=frames.map(f=>new Set(f.stations.map(s=>s.station)));
-      const expected=[...sets[0]].filter(id=>sets[1].has(id)&&sets[2].has(id));
-      if(expected.length>=20&&expected.filter(id=>sets[3].has(id)).length/expected.length<.90)continue;
       return frames;
     }
     return null;
@@ -125,7 +121,7 @@ window.WeatherMetars = (() => {
       station=>!station.isMetro&&!["KCFE","METRO","AVG-METRO"].includes(station.station)
     )})));
     if(!history){
-      if(data){showError("Waiting for a complete hourly batch; previous reports retained.");return;}
+      if(data){showError("Waiting for consecutive hours. Previous reports retained.");return;}
       throw Error("Four consecutive populated airport hours are not ready");
     }
     if(data&&history.at(-1).hour<data.history.at(-1).hour)return;
@@ -161,7 +157,12 @@ window.WeatherMetars = (() => {
   window.WeatherFullscreen.attach({surfaceId:"metar-surface",buttonId:"metar-fullscreen",
     label:"cloud map",onResize:()=>{resize();render();}});
   window.WeatherPrepared.subscribe(endpoint,adopt);
-  setInterval(()=>{if(!document.hidden)load();},30000);
+  // Only the visible map checks more often around the hourly rollover.
+  setInterval(()=>{
+    if(!isVisible()||document.hidden)return;
+    const clock=window.WeatherSun?.now?.() ?? Date.now();
+    load(clock%3600000 < 150000);
+  },15000);
   window.addEventListener("weather-layout-resize",resize);
   return {select(id){
     selected=id==="clouds";

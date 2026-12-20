@@ -7,8 +7,7 @@ DEFAULT_PRODUCT = "truecolor"
 SECTOR = "S_Minnesota"
 BASE = f"https://weather.cod.edu/wxdata/satellite/local/{SECTOR}"
 PRODUCTS = {
-    "truecolor": {"label": "True Color", "description": "Natural-color daytime imagery shows clouds and the ground. Requires sunlight; use NT Microphysics after dark."},
-    "ntmicro": {"label": "NT Microphysics", "description": "Nighttime RGB imagery helps distinguish low clouds and fog from higher clouds. Solar reflection affects its colors during daylight."},
+    "truecolor": {"label": "True Color", "description": "Natural-color daytime imagery shows clouds and the ground. Requires sunlight."},
 }
 
 

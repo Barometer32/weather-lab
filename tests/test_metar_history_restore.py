@@ -88,8 +88,8 @@ def test_official_window_boundaries_apply_to_canonical_and_public_history(offset
     stamp = HOUR + timedelta(minutes=offset)
     rows = metar_clouds.parse_reports(xml(xml_report(stamp)), NOW)
     data = metar_clouds.snapshot(rows, NOW)
-    waiting = metar_clouds.current(data, NOW)
-    assert not waiting["stations"]
+    early = metar_clouds.current(data, NOW)
+    assert bool(early["stations"]) is expected
     public = metar_clouds.current(data, HOUR + timedelta(minutes=15))
     assert bool(data["stations"]) is expected
     assert bool(public["stations"]) is expected

@@ -1,6 +1,6 @@
 """Verify prepared weather products and the Upper Midwest maps."""
 import argparse
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import re
 import time
@@ -60,17 +60,15 @@ def check_layout(base):
     assert '/static/metar-grid.js' not in html
     assert '/static/exp-plots.js' not in html
     assert all(asset not in html for asset in ("/static/metar-grid-averages.js", "/static/contour-view.js", "/api/metar-usa"))
-    assert '/static/metar-views.js?v=clouds-only-v1' in html
+    assert '/static/metar-views.js?v=early-clouds-v1' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=forecast-clock-v2' in html
+    assert '/static/prepared-data.js?v=early-clouds-v1' in html
     assert '/static/sun-angle.js?v=forecast-clock-v2' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html
-    options = html.split('id="satellite-product"', 1)[1].split('</select>', 1)[0]
-    assert re.findall(r'<option value="([^\"]+)"', options) == ["truecolor", "ntmicro"]
-    assert '<option value="truecolor" selected>True Color</option>' in options
-    assert '/static/app.js?v=forecast-clock-v2' in html
+    assert 'id="satellite-product"' not in html and '<h1>True Color</h1>' in html
+    assert '/static/app.js?v=truecolor-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     radar_menu = html.split('id="radar-product"', 1)[1].split("</select>", 1)[0]
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]
@@ -129,7 +127,7 @@ def check_removed(base):
                  "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/hrmetar.js", "/api/expmetar", "/static/expmetar.js",
                  "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js",
                  "/api/nbm", "/static/nbm.js", "/static/nbm-text.js", "/static/nbm-grid.js", "/static/metar-grid.js",
-                 "/api/lamp", "/static/lamp-hourly.js", "/api/satellite/dcphase", "/api/prepared/satellite/dcphase/20261209181100.jpg"):
+                 "/api/lamp", "/static/lamp-hourly.js", "/api/satellite/ntmicro", "/api/satellite/dcphase", "/api/prepared/satellite/dcphase/20261209181100.jpg"):
         try:
             read(base, path)
         except HTTPError as error:
@@ -139,24 +137,38 @@ def check_removed(base):
     print("Verified retired pages and endpoints, including NBM, are removed.")
 
 
-def check_products(base, radar_only=False):
+def same_delayed_forecast(data, before):
+    """An upstream delay can predate a repair. Reject any regression or expired text."""
+    if not before or before.get("stale") is not True or data.get("stale") is not True:
+        return False
+    if not all(data.get(k) and data[k] == before.get(k) for k in ("checkedAt", "updatedAt", "location")):
+        return False
+    now = datetime.now(timezone.utc)
+    previous = [p for p in before["periods"] if datetime.fromisoformat(p["endTime"].replace("Z", "+00:00")) > now]
+    return bool(previous and data.get("periods") == previous and previous[0].get("detailedForecast")
+                and datetime.fromisoformat(previous[0]["startTime"].replace("Z", "+00:00")) <= now)
+
+
+def check_products(base, radar_only=False, *, delayed_forecast=None):
     """Verify every retained tab reads fresh prepared data and saved imagery."""
     products = [("RADAR", "/api/radar?site=KMPX", "frames"),
                 ("RADAR Composite", "/api/radar?site=KMPX&product=composite", "frames"),
                 ("SATELLITE True Color", "/api/satellite/truecolor", "frames"),
-                ("SATELLITE ntmicro", "/api/satellite/ntmicro", "frames"),
                 ("FORECAST", "/api/forecast", "periods"),
                 ("AIR Q", "/api/air-quality", "frames")]
     for name, path, items in products:
         if radar_only and not path.startswith("/api/radar?"):
             continue
         data = json.loads(read(base, path))
-        assert data.get("checkedAt") and data.get("stale") is False, f"{name}: background data is stale"
+        if path == "/api/forecast" and same_delayed_forecast(data, delayed_forecast):
+            print("::warning::NWS updates remain delayed. Verified the same unexpired forecast and stale flag.")
+        else:
+            assert data.get("checkedAt") and data.get("stale") is False, f"{name}: background data is stale"
         assert data.get(items), f"{name}: no prepared {items}"
         if path.endswith("product=composite"):
             assert all(frame["sweepCount"] >= 2 and len(frame["elevations"]) >= 2 for frame in data["frames"])
         if path.startswith("/api/satellite/"):
-            assert [product["id"] for product in data["products"]] == ["truecolor", "ntmicro"]
+            assert [product["id"] for product in data["products"]] == ["truecolor"]
         if path == "/api/satellite/truecolor":
             assert data.get("product") == data.get("defaultProduct") == "truecolor" and len(data["frames"]) == 24, "Default True Color loop is still preparing"
         if path == "/api/forecast":

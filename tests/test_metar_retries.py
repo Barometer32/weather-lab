@@ -191,3 +191,24 @@ def test_api_advances_to_a_successfully_collected_hour():
     public=metar_clouds.current(store.data['live/metar-clouds.json'],next_hour+timedelta(minutes=6))
     assert public['history'][-1]['hour']==metar_clouds.iso(next_hour)
     assert public['pendingHour'] is None
+
+
+def test_clouds_publish_routine_55_immediately_then_prefer_53_and_fill_gaps():
+    store = Store()
+    reports = [xml_report(HOUR - timedelta(hours=i, minutes=5), f"K{j:03}")
+               for i in range(1, 5) for j in range(30)]
+    prior = metar_clouds.snapshot(metar_clouds.parse_reports(xml(*reports), HOUR), HOUR - timedelta(hours=1))
+    store.write_json("live/metar-clouds.json", prior)
+    first = xml_report(HOUR - timedelta(minutes=5), "K001")
+    late = [xml_report(HOUR - timedelta(minutes=7), "K001"),
+            xml_report(HOUR - timedelta(minutes=6), "K002")]
+    with patch("app.download", side_effect=[xml(first),xml(),xml(*late),xml()]), \
+         patch("metar_history.fetch_history") as archive:
+        collector.collect_metar_clouds(store, HOUR)
+        frame = store.read_json(metar_clouds.LOOP_KEY)["history"][-1]
+        assert frame["hour"] == metar_clouds.iso(HOUR)
+        assert [s["station"] for s in frame["stations"]] == ["K001"]
+        collector.collect_metar_clouds(store, HOUR+timedelta(minutes=2))
+        frame = store.read_json(metar_clouds.LOOP_KEY)["history"][-1]
+        assert [(s["station"], s["time"][14:16]) for s in frame["stations"]] == [("K001", "53"), ("K002", "54")]
+        archive.assert_not_called()

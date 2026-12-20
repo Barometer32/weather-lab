@@ -49,6 +49,14 @@ def text_forecast_only(data, periods):
     return result
 
 
+def apply_falling_trend(period):
+    text = period["detailedForecast"]
+    falling = re.search(r"\btemperatures?\s+falling\s+to\s+(?:around\s+|near\s+)?(-?\d+)\b(?:\s+by\s+([^.,]+))?", text, re.I)
+    if falling:
+        period.update(temperature=number(falling[1], -150, 150), temperatureTrend="falling",
+                           trendTargetTime=falling[2].strip() if falling[2] else None)
+
+
 def normalize_forecast(document, now=None):
     now = now or datetime.now(timezone.utc)
     timing, data = document["time"], document["data"]
@@ -70,14 +78,11 @@ def normalize_forecast(document, now=None):
         end = start_times[i+1] if i+1 < len(start_times) else start.astimezone(CENTRAL) + timedelta(hours=12)
         pop = data.get("pop", [])
         summary = data.get("weather", [])
-        falling = re.search(r"\btemperatures?\s+falling\s+to\s+(?:around\s+|near\s+)?(-?\d+)\b(?:\s+by\s+([^.,]+))?", text, re.I)
         periods.append({"name": name, "startTime": start.isoformat(), "endTime": end.isoformat(),
                         "isDaytime": label == "High", "temperature": number(temperature, -150, 150),
                         "temperatureUnit": "F", "shortForecast": summary[i] if i < len(summary) else None,
                         "detailedForecast": text.strip(), "precipChancePct": number(pop[i], 0, 100) if i < len(pop) else None})
-        if falling:
-            periods[-1].update(temperature=number(falling[1], -150, 150), temperatureTrend="falling",
-                               trendTargetTime=falling[2].strip() if falling[2] else None)
+        apply_falling_trend(periods[-1])
     periods = current_periods(periods, now)
     if not periods:
         raise ValueError("NWS returned no current or future forecast periods")
@@ -153,3 +158,49 @@ def normalize_text_forecast(html, now):
          "data": {"temperature": temperatures, "text": narratives}}, now)
     forecast["forecastFeed"] = TEXT_FEED
     return forecast
+
+
+POINT_URL = f"https://api.weather.gov/points/{LATITUDE},{LONGITUDE}"
+POINT_FEED = "nws-point-forecast"
+
+
+def point_forecast_url(document):
+    url = document["properties"]["forecast"]
+    if not isinstance(url, str) or not re.fullmatch(r"https://api\.weather\.gov/gridpoints/MPX/\d+,\d+/forecast", url):
+        raise ValueError("Unexpected Hopkins point forecast endpoint")
+    return url
+
+
+def normalize_point_forecast(document, now, url):
+    """Use the official point narrative and explicit day/night boundaries."""
+    props = document["properties"]
+    issued = timestamp(props.get("updateTime") or props["updated"])
+    periods = []
+    previous_end = None
+    for row in props["periods"]:
+        start, end = timestamp(row["startTime"]), timestamp(row["endTime"])
+        if end <= start or (previous_end and start < previous_end):
+            raise ValueError("Invalid NWS point period times")
+        previous_end = end
+        if end <= now:
+            continue
+        text = row["detailedForecast"].strip()
+        name = row["name"].strip()
+        temp = number(row["temperature"], -150, 150)
+        if (not name or not text or not isinstance(row["isDaytime"], bool)
+                or row["temperatureUnit"] != "F" or temp is None):
+            raise ValueError("Incomplete NWS point forecast")
+        pop = (row.get("probabilityOfPrecipitation") or {}).get("value")
+        period = {"name": name, "startTime": start.isoformat(), "endTime": end.isoformat(),
+                  "isDaytime": row["isDaytime"], "temperature": temp, "temperatureUnit": "F",
+                  "shortForecast": row.get("shortForecast"), "detailedForecast": text,
+                  "precipChancePct": number(pop, 0, 100)}
+        apply_falling_trend(period)
+        periods.append(period)
+    if not periods or timestamp(periods[0]["startTime"]) > now + timedelta(hours=1):
+        raise ValueError("No usable NWS point forecast")
+    return {"source": "National Weather Service", "location": "Hopkins, MN",
+            "latitude": LATITUDE, "longitude": LONGITUDE, "sourceUrl": url,
+            "forecastVersion": FORECAST_VERSION, "forecastFeed": POINT_FEED,
+            "updatedAt": issued.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "fetchedAt": now.isoformat().replace("+00:00", "Z"), "periods": periods}

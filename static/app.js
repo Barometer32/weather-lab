@@ -12,7 +12,7 @@ function wind(w) {
   const dir = w.direction == null ? "Variable" : directions[Math.round(w.direction / 45) % 8];
   return `${dir} ${fmt(w.speedMph)} mph`;
 }
-async function api(url) { return window.WeatherPrepared.read(url); }
+
 
 function cell(row, text) { const td = document.createElement("td"); td.textContent = text; row.append(td); }
 let map, nativeLayer, frames = [], overlays = [], index = 0, radarBusy = false, radarRequest = 0;
@@ -217,8 +217,7 @@ async function loadForecast(force = false) {
 }
 
 let satelliteMap, satelliteFrames = [], satelliteOverlays = [], satelliteBoundaries = [], satelliteIndex = 0;
-let satelliteRequest = 0, satelliteBusy = false, satelliteLoadingProduct;
-$("satellite-product").value="truecolor";
+let satelliteRequest = 0, satelliteBusy = false;
 const satelliteLayers = new Map();
 let satelliteBoundaryKey;
 const satelliteBounds = [[0,0],[900,1600]];
@@ -259,24 +258,17 @@ function showSatelliteFrame(n) {
   $("satellite-timeline").setAttribute("aria-valuetext", `${stamp}, image ${satelliteIndex + 1} of ${satelliteFrames.length}`);
 }
 async function loadSatellite(force = false) {
-  const product = $("satellite-product").value;
-  if (satelliteBusy && satelliteLoadingProduct === product && !force) return;
+  if (satelliteBusy && !force) return;
   const request = ++satelliteRequest;
   const selectedTime = satelliteFrames[satelliteIndex]?.time, followLatest = !satelliteFrames.length || satelliteIndex === satelliteFrames.length-1;
-  const changed = satelliteLoadingProduct != null && satelliteLoadingProduct !== product;
-  satelliteLoadingProduct = product; satelliteBusy = true;
+  satelliteBusy = true;
   $("refresh-satellite").disabled = true;
   $("satellite-timeline").disabled = true;
-  if (changed) {
-    for (const overlay of [...satelliteOverlays,...satelliteBoundaries]) satelliteMap.removeLayer(overlay);
-    satelliteOverlays = []; satelliteFrames = []; satelliteBoundaries = []; satelliteLayers.clear(); satelliteBoundaryKey = undefined;
-    $("satellite-time").textContent = "Loading selected product…";
-  }
   const showInitial = !satelliteOverlays.length;
   try {
     initSatelliteMap();
     $("satellite-status").textContent = "Loading local satellite imagery…";
-    const data = await api(`/api/satellite/${product}`);satelliteSaved=!!data._savedCopy;
+    const data = await window.WeatherPrepared.read("/api/satellite/truecolor",{force});satelliteSaved=!!data._savedCopy;
     if (request !== satelliteRequest) return;
     $("satellite-source").href = data.sourceUrl;
     const boundaryKey = JSON.stringify(data.boundaries);
@@ -396,7 +388,7 @@ window.addEventListener("focus", refreshVisibleForecast);
 window.addEventListener("online", refreshVisibleForecast);
 
 $("refresh-satellite").addEventListener("click",()=>loadSatellite(true));
-$("satellite-product").addEventListener("change",()=>loadSatellite(true));
+
 $("radar-product").addEventListener("change",()=>loadRadar());
 $("satellite-timeline").addEventListener("input",event=>showSatelliteFrame(Number(event.target.value)));
 $("satellite-save-view").addEventListener("click",()=>{
@@ -427,8 +419,8 @@ for(const product of ["base","composite"]){
     if(radarProduct===product&&!$("radar").hidden){if(radarBusy)radarQueued=true;else loadRadar();}
   });
 }
-for(const product of ["truecolor","ntmicro"])window.WeatherPrepared.subscribe(`/api/satellite/${product}`,()=>{
-  if(!$("satellite").hidden&&$("satellite-product").value===product){if(satelliteBusy)satelliteQueued=true;else loadSatellite();}
+window.WeatherPrepared.subscribe("/api/satellite/truecolor",()=>{
+  if(!$("satellite").hidden){if(satelliteBusy)satelliteQueued=true;else loadSatellite();}
 });
 window.WeatherPrepared.subscribe("/api/forecast", acceptForecast);
 window.addEventListener("weather-layout-resize",()=>{

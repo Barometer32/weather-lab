@@ -8,10 +8,10 @@ GitHub branch: `experimental-airport-plots`.
 ## Current pages
 
 - **CURRENT** opens first and loads a compact snapshot of the latest complete KMSP, KFCM, and KMIC average and the 12 hours before it. The collector fills earlier gaps from the NOAA station archive. The sun angle appears beside Refresh.
-- **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. Both views prefer each airport's routine :53 METAR and wait until five minutes past the hour before using the newest official report stamped from :50 through exactly :00. Nearby station markers can overlap.
+- **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. The map shows routine :50–:00 METARs as soon as available, prefers :53 and fills gaps as reports arrive. Special reports wait until :05. CURRENT still waits until :05 for any fallback to :53. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
-- **SATELLITE** defaults to True Color and also offers NT Microphysics. The last 24 available source images are retained.
-- **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets.
+- **SATELLITE** shows only True Color, which requires daylight. The last 24 available source images are retained.
+- **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets. The NWS point API backs up both MapClick formats.
 - **AIR Q** uses prepared Minnesota maps from EPA AirNow’s latest and 24-hour combined AQI contour layers. Each source hour appears after its image loads.
 
 ## Background updates
