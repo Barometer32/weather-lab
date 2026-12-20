@@ -80,6 +80,6 @@ def deploy(image, *, delayed_forecast=None):
 if __name__ == "__main__":
     # Only this repair may start during the existing Hopkins feed interruption.
     before = None
-    if Path("release/production").read_text().strip() == "hopkins-fallback-early-clouds-truecolor-20261220":
+    if Path("release/production").read_text().strip() == "hopkins-fallback-early-clouds-truecolor-20261220-r2":
         before = json.loads(read(SITE, "/api/forecast"))
     deploy(sys.argv[1], delayed_forecast=before if before and before.get("stale") else None)

@@ -22,3 +22,23 @@ assert.equal(sourceFetches,0);
 get('tab-satellite').events.keydown({key:'Home',preventDefault(){}});
 assert.equal(selected.at(-1),'current');assert.equal(get('tab-current').focused,true);
 console.log('Weather tab checks passed: CURRENT first on load and restore, with keyboard navigation.');
+
+// Keep a selected earlier True Color frame across a manifest refresh.
+(async()=>{
+  get('satellite-timeline').style={setProperty(){}};
+  get('satellite').hidden=false;
+  const manifest={frames:[0,1,2].map(i=>({time:new Date(1760000000000+i*300000).toISOString(),url:String(i)})),
+    boundaries:[],width:1600,height:900,label:'True Color',sourceUrl:'test'};
+  context.window.WeatherPrepared.read=async endpoint=>{
+    assert.equal(endpoint,'/api/satellite/truecolor');
+    return manifest;
+  };
+  context.window.WeatherPrepared.image=async()=>({naturalWidth:1600,naturalHeight:900});
+  context.L={imageOverlay:()=>({addTo(){return this;},setOpacity(){}})};
+  await vm.runInNewContext('satelliteMap={}; loadSatellite()',context);
+  assert.equal(get('satellite-timeline').value,'2');
+  get('satellite-timeline').events.input({target:{value:'0'}});
+  await vm.runInNewContext('loadSatellite(true)',context);
+  assert.equal(get('satellite-timeline').value,'0');
+  assert.match(get('satellite-status').textContent,/True Color/);
+})().catch(error=>{console.error(error);process.exitCode=1;});

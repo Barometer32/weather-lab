@@ -310,7 +310,7 @@ async function loadSatellite(force = false) {
     satelliteFrames = loaded.map(x => x.frame); satelliteOverlays = loaded.map(x => x.overlay);
     $("satellite-timeline").max = String(satelliteFrames.length - 1);
     $("satellite-timeline").disabled = satelliteFrames.length < 2;
-    const restored = !followLatest && !changed && selectedTime ? satelliteFrames.findIndex(f => new Date(f.time) >= new Date(selectedTime)) : -1;
+    const restored = !followLatest && selectedTime ? satelliteFrames.findIndex(f => new Date(f.time) >= new Date(selectedTime)) : -1;
     showSatelliteFrame(restored >= 0 ? restored : satelliteFrames.length - 1);
     const first = new Date(satelliteFrames[0].time), last = new Date(satelliteFrames.at(-1).time), age = (Date.now() - last.getTime()) / 60000;
     const unavailable = failures + (data.unavailableImages || 0);

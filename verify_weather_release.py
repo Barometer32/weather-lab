@@ -68,7 +68,7 @@ def check_layout(base):
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html
     assert 'id="satellite-product"' not in html and '<h1>True Color</h1>' in html
-    assert '/static/app.js?v=truecolor-v1' in html
+    assert '/static/app.js?v=truecolor-v2' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     radar_menu = html.split('id="radar-product"', 1)[1].split("</select>", 1)[0]
     assert re.findall(r'<option value="([^"]+)"', radar_menu) == ["base", "composite"]
