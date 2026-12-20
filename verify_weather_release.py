@@ -60,7 +60,7 @@ def check_layout(base):
     assert '/static/metar-grid.js' not in html
     assert '/static/exp-plots.js' not in html
     assert all(asset not in html for asset in ("/static/metar-grid-averages.js", "/static/contour-view.js", "/api/metar-usa"))
-    assert '/static/metar-views.js?v=early-clouds-v1' in html
+    assert '/static/metar-views.js?v=cloud-freeze-v1' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
     assert '/static/prepared-data.js?v=early-clouds-v1' in html
@@ -102,7 +102,8 @@ def check_hourly(base, *, complete_current=False):
 
     data = json.loads(read(base, "/api/station-plots?view=loop"))
     assert data.get("loopVersion") == "prepared-hourly-loop-v1"
-    assert data.get("sourcePolicy") == "airport-prefer-53-50-through-00-fallback-05"
+    frozen = data.get("sourcePolicy") == "airport-40-through-59-freeze-02"
+    assert frozen or data.get("sourcePolicy") == "airport-prefer-53-50-through-00-fallback-05"
     assert not data.get("historyPending") and not data.get("stale")
     frames = data["history"]
     assert len(frames) == 4 and all(frame["stations"] for frame in frames)
@@ -116,7 +117,10 @@ def check_hourly(base, *, complete_current=False):
         for station in stations:
             assert station["station"] not in ("METRO", "AVG-METRO") and station["reportType"] in ("METAR", "SPECI")
             stamp = datetime.fromisoformat(station["time"].replace("Z", "+00:00"))
-            assert hour - timedelta(minutes=10) <= stamp <= hour
+            if frozen:
+                assert hour - timedelta(minutes=20) <= stamp < hour
+            else:
+                assert hour - timedelta(minutes=10) <= stamp <= hour
     assert any(s.get("layers") for frame in frames for s in frame["stations"]), "No CLOUDS reports are ready"
     print("Verified CLOUDS: four consecutive hours with independent airport reports.")
 

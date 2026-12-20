@@ -8,7 +8,7 @@ GitHub branch: `experimental-airport-plots`.
 ## Current pages
 
 - **CURRENT** opens first and loads a compact snapshot of the latest complete KMSP, KFCM, and KMIC average and the 12 hours before it. The collector fills earlier gaps from the NOAA station archive. The sun angle appears beside Refresh.
-- **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. The map shows routine :50–:00 METARs as soon as available, prefers :53 and fills gaps as reports arrive. Special reports wait until :05. CURRENT still waits until :05 for any fallback to :53. Nearby station markers can overlap.
+- **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. The map freezes at the :02 collection with one report per airport observed during :40–:59 of the preceding hour. The routine :53 report wins, then the latest routine METAR, then a SPECI. Late reports leave the map unchanged. CURRENT still waits until :05 for any fallback to :53. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** shows only True Color, which requires daylight. The last 24 available source images are retained.
 - **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets. The NWS point API backs up both MapClick formats.

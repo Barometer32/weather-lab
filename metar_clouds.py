@@ -198,17 +198,92 @@ def display_frames(history, now):
     return frames
 
 
+CLOUD_POLICY = "airport-40-through-59-freeze-02"
+CLOUD_FIELDS = ("station", "name", "lat", "lon", "time", "reportType", "tempF", "dewpointF",
+                "wind", "layers", "skyCover", "network", "source")
+
+
+def cloud_frames(previous, rows, now):
+    """Stage the next map during :40–:59, then seal it on the :02 collection.
+
+    CURRENT keeps its own observation window and backfill. No later archive
+    refresh may replace an airport or add one to a sealed map.
+    """
+    from app import receipt_timestamp
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    last = hour if now.minute >= 2 else hour - timedelta(hours=1)
+    start = last - timedelta(hours=3)
+    saved = {frame["hour"]: frame for frame in previous.get("cloudFrames", [])}
+    # Seed the four hours on rollout or after downtime from real observations.
+    candidates = {}
+    def add(row):
+        if not in_region(row):
+            return
+        stamp = datetime.fromisoformat(row["time"].replace("Z", "+00:00"))
+        if stamp.minute < 40 or stamp > now:
+            return
+        target = stamp.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+        label = iso(target)
+        if target < start or saved.get(label, {}).get("frozen"):
+            return
+        received = receipt_timestamp(row)
+        if received > (target + timedelta(minutes=2)).timestamp():
+            return
+        routine = row["reportType"] == "METAR" and not row.get("rawOb", "").startswith("SPECI")
+        rank = (routine and stamp.minute == 53, routine, stamp, received)
+        group = candidates.setdefault(label, {})
+        old = group.get(row["station"])
+        if not old or rank >= old[0]:
+            group[row["station"]] = (rank, row)
+
+    if not saved:
+        for frame in previous.get("history", []):
+            for row in frame["stations"]:
+                add(row)
+    for frame in saved.values():
+        if not frame["frozen"]:
+            for row in frame["stations"]:
+                add(row)
+    for row in rows:
+        # If the :02 job was missed, seal the staged batch without late additions.
+        if saved and now.minute > 2 and row["time"] < iso(hour):
+            continue
+        add(row)
+    result = []
+    for offset in range(6):
+        target = start + timedelta(hours=offset)
+        label = iso(target)
+        if saved.get(label, {}).get("frozen"):
+            result.append(saved[label])
+            continue
+        group = candidates.get(label, {})
+        if not group:
+            continue
+        frozen = target <= last
+        stations = []
+        for key in sorted(group):
+            row = group[key][1]
+            if frozen:
+                plot = cloud_summary(row)
+                row = {k: plot[k] for k in CLOUD_FIELDS if k in plot}
+            stations.append(row)
+        result.append({"hour": label, "stations": stations, "frozen": frozen})
+    return result
+
+
 def prepared_loop(data):
     """Build the compact browser payload once in the background collector."""
     checked = datetime.fromisoformat(data["checkedAt"].replace("Z", "+00:00"))
-    frames = ready_plot_frames(display_frames(data.get("history", []), checked))
+    if "cloudFrames" in data:
+        frames = ready_plot_frames([frame for frame in data["cloudFrames"] if frame["frozen"]])
+    else:
+        frames = ready_plot_frames(display_frames(data.get("history", []), checked))
     if not frames:
         return None
-    keys = ("station", "name", "lat", "lon", "time", "reportType", "tempF", "dewpointF",
-            "wind", "layers", "skyCover", "network", "source")
+    keys = CLOUD_FIELDS
     return {**{key: data[key] for key in ("bounds", "checkedAt", "coverage", "heightUnit", "mode",
                                         "source", "sourceUrl", "stationPolicy", "version") if key in data},
-            "loopVersion": LOOP_VERSION, "sourcePolicy": SOURCE_POLICY,
+            "loopVersion": LOOP_VERSION, "sourcePolicy": CLOUD_POLICY if "cloudFrames" in data else SOURCE_POLICY,
             "historyPending": False,
             "history": [{"hour": frame["hour"], "airportCount": len(frame["stations"]),
                          "stations": [{key: row[key] for key in keys if key in row}
@@ -372,6 +447,7 @@ def collect(download, now, previous=None):
     retained = [row for frame in previous.get("history", [])
                 for row in frame.get("stations", []) if in_region(row)]
     data = None
+    rows = []
     if healthy and not policy_changed:
         try:
             # The bulk file is much faster than querying every airport batch.
@@ -391,9 +467,11 @@ def collect(download, now, previous=None):
     feed = "awc-bulk-cache" if data else "awc-hourly-archive"
     if data is None:
         archive = fetch_history(download, now, hours=hours)
-        data = snapshot(retained+archive["reports"], target, iso(now))
+        rows.extend(archive["reports"])
+        data = snapshot(retained+rows, target, iso(now))
     if not data["stations"]:
         raise ValueError("No official airport reports in the completed hour's :50–:00 window; previous data retained")
+    data["cloudFrames"] = cloud_frames(previous, rows, now)
     data["observationReports"] = observation_reports(data)
     data["collectionMode"] = "official-hourly-archive"
     data["collectionFeed"] = feed

@@ -14,7 +14,7 @@ window.WeatherMetars = (() => {
   const isVisible=()=>selected&&!panel.hidden;
 
   function readyWindow(history){
-    // Advance on the first reports and fill in the same hour as more arrive.
+    // The collector freezes each map at :02, even if some airports are missing.
     for(let end=history.length;end>=historyHours;end--){
       const frames=history.slice(end-historyHours,end);
       if(frames.some((f,i)=>!f.stations?.length||!Number.isFinite(Date.parse(f.hour))||
@@ -157,11 +157,14 @@ window.WeatherMetars = (() => {
   window.WeatherFullscreen.attach({surfaceId:"metar-surface",buttonId:"metar-fullscreen",
     label:"cloud map",onResize:()=>{resize();render();}});
   window.WeatherPrepared.subscribe(endpoint,adopt);
-  // Only the visible map checks more often around the hourly rollover.
+  // Check for the sealed frame only while the map is visible and behind.
   setInterval(()=>{
     if(!isVisible()||document.hidden)return;
     const clock=window.WeatherSun?.now?.() ?? Date.now();
-    load(clock%3600000 < 150000);
+    const target=Math.floor((clock-120000)/3600000)*3600000;
+    const latest=Date.parse(data?.history.at(-1)?.hour);
+    if(latest>=target&&!data?._savedCopy)return;
+    if(clock-target<210000 || clock%120000<15000)load(true);
   },15000);
   window.addEventListener("weather-layout-resize",resize);
   return {select(id){

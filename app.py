@@ -532,7 +532,7 @@ def satellite_api(product):
 
 @app.get("/api/station-plots")
 def station_plots_api():
-    from metar_clouds import current, ready_plot_frames, LOOP_VERSION, SOURCE_POLICY
+    from metar_clouds import current, ready_plot_frames, LOOP_VERSION, SOURCE_POLICY, prepared_loop
     try:
         now = utcnow()
         compact = request.args.get("view") == "loop"
@@ -556,6 +556,11 @@ def station_plots_api():
         data = prepared_hourly_snapshot("metar-clouds")
         if data is None:
             return jsonify(error="Hourly airport reports are being prepared."), 503
+        if compact and "cloudFrames" in data:
+            loop = prepared_loop(data)
+            if not loop:
+                return jsonify(error="Frozen airport maps are being prepared."), 503, {"Cache-Control": "no-store"}
+            return jsonify({**loop, "stale": data.get("stale", False), "serverTime": iso(now)}), 200, {"Cache-Control": "no-store"}
         result = current(data, now)
         result["sourcePolicy"] = SOURCE_POLICY
         result["serverTime"] = iso(now)

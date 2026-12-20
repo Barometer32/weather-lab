@@ -106,7 +106,7 @@ def test_existing_history_backfills_an_outage_and_publishes_compact_current():
 
 
 @pytest.mark.parametrize("has_routine", [True, False])
-def test_57_speci_is_only_used_as_a_fallback_after_the_arrival_window(has_routine):
+def test_57_speci_fallback_is_independent_for_current_and_the_frozen_clouds(has_routine):
     station_ids = ("KMSP", "KFCM", "KMIC")
     routine = [xml_report(HOUR - timedelta(hours=i, minutes=7), station)
                for i in range(4) for station in station_ids
@@ -130,7 +130,7 @@ def test_57_speci_is_only_used_as_a_fallback_after_the_arrival_window(has_routin
         collector.collect_metar_clouds(store, now)
         early = metar_clouds.current_hourly_view(store.read_json("live/metar-current.json"), now)
         early_cloud = store.read_json(metar_clouds.LOOP_KEY)["history"][-1]
-        assert any(station["station"] == "KFCM" for station in early_cloud["stations"]) is has_routine
+        assert any(station["station"] == "KFCM" for station in early_cloud["stations"])
         assert (early["history"][0]["hour"] == metar_clouds.iso(HOUR)) is has_routine
         assert early["nextCheckAt"] == metar_clouds.iso(HOUR + timedelta(minutes=5))
         now = HOUR + timedelta(minutes=5)
@@ -193,7 +193,7 @@ def test_api_advances_to_a_successfully_collected_hour():
     assert public['pendingHour'] is None
 
 
-def test_clouds_publish_routine_55_immediately_then_prefer_53_and_fill_gaps():
+def test_clouds_stage_routine_55_then_freeze_at_02_and_prefer_53():
     store = Store()
     reports = [xml_report(HOUR - timedelta(hours=i, minutes=5), f"K{j:03}")
                for i in range(1, 5) for j in range(30)]
@@ -202,13 +202,36 @@ def test_clouds_publish_routine_55_immediately_then_prefer_53_and_fill_gaps():
     first = xml_report(HOUR - timedelta(minutes=5), "K001")
     late = [xml_report(HOUR - timedelta(minutes=7), "K001"),
             xml_report(HOUR - timedelta(minutes=6), "K002")]
-    with patch("app.download", side_effect=[xml(first),xml(),xml(*late),xml()]), \
+    too_late = xml_report(HOUR - timedelta(minutes=7), "K003")
+    with patch("app.download", side_effect=[xml(first),xml(),xml(*late),xml(),xml(too_late),xml()]), \
          patch("metar_history.fetch_history") as archive:
         collector.collect_metar_clouds(store, HOUR)
         frame = store.read_json(metar_clouds.LOOP_KEY)["history"][-1]
-        assert frame["hour"] == metar_clouds.iso(HOUR)
-        assert [s["station"] for s in frame["stations"]] == ["K001"]
+        assert frame["hour"] == metar_clouds.iso(HOUR - timedelta(hours=1))
         collector.collect_metar_clouds(store, HOUR+timedelta(minutes=2))
         frame = store.read_json(metar_clouds.LOOP_KEY)["history"][-1]
+        assert frame["hour"] == metar_clouds.iso(HOUR)
         assert [(s["station"], s["time"][14:16]) for s in frame["stations"]] == [("K001", "53"), ("K002", "54")]
+        collector.collect_metar_clouds(store, HOUR+timedelta(minutes=4))
+        assert store.read_json(metar_clouds.LOOP_KEY)["history"][-1] == frame
+        assert "K003" in [r["station"] for r in store.read_json("live/metar-clouds.json")["stations"]]
         archive.assert_not_called()
+
+
+def test_cloud_window_carries_early_reports_to_freeze_without_affecting_current():
+    def obs(offset, station):
+        return metar_clouds.parse_reports(xml(xml_report(HOUR+timedelta(minutes=offset), station)),
+                                          HOUR+timedelta(minutes=2))[0]
+    build = metar_clouds.cloud_frames
+    early = [obs(-21,"K039"), obs(-20,"K040"), obs(-13,"K047")]
+    staged = build({}, early, HOUR-timedelta(minutes=10))
+    assert not staged[-1]["frozen"]
+    reports = [obs(-1,"K059"), obs(0,"K000"), obs(1,"K101"), obs(-7,"KLAT")]
+    reports[-1]["receiptTime"] = metar_clouds.iso(HOUR+timedelta(minutes=3))
+    saved = build({"cloudFrames":staged}, reports, HOUR+timedelta(minutes=2, seconds=4))
+    assert saved[-1]["frozen"]
+    assert [s["station"] for s in saved[-1]["stations"]] == ["K040","K047","K059"]
+    assert build({"cloudFrames":saved}, [obs(-7,"K999")], HOUR+timedelta(minutes=5)) == saved
+    assert not metar_clouds.snapshot(early,HOUR)["stations"]
+    following = build({"cloudFrames":saved}, [obs(-7,"K999")], HOUR+timedelta(hours=1,minutes=2))
+    assert saved[-1] in following
