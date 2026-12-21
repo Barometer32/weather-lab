@@ -16,7 +16,7 @@ from realtime import get_store
 from satellite import PRODUCTS, FRAME_COUNT, page_url, parse_loop, latest_frames, frame_window
 
 app = Flask(__name__)
-locks = {name: threading.Lock() for name in ("radar-KMPX", "satellite", "forecast", "metar-clouds", "air-quality")}
+locks = {name: threading.Lock() for name in ("radar-KMPX", "satellite", "metar-clouds", "air-quality")}
 
 
 def collect_radar(store, now):
@@ -233,29 +233,6 @@ def collect_air_quality(store, now):
     return collect(store, now)
 
 
-def collect_forecast(store, now):
-    from nws_forecast import current_periods, text_forecast_only, timestamp
-    weather._cache.pop("nws-forecast", None)
-    failures = {}
-    try:
-        data = weather.get_forecast(now, failures=failures)
-    except Exception:
-        if failures:
-            store.write_json("live/forecast-failure.json", {"attemptedAt": weather.iso(now), "sources": failures})
-        raise
-    previous = store.read_json("live/forecast.json")
-    if (previous and previous.get("forecastVersion") == data["forecastVersion"]
-            and current_periods(previous["periods"], now)
-            and timestamp(previous["updatedAt"]).replace(second=0, microsecond=0) >
-            timestamp(data["updatedAt"]).replace(second=0, microsecond=0)):
-        # NWS's two formats can briefly disagree. Keep the newer forecast.
-        data = previous
-    data = text_forecast_only(data, data["periods"])
-    data["checkedAt"] = weather.iso(now)
-    store.write_json("live/forecast.json", data)
-    return {"periods": len(data["periods"]), "feed": data.get("forecastFeed")}
-
-
 @app.get("/healthz")
 def health():
     return jsonify(status="ok")
@@ -263,9 +240,12 @@ def health():
 
 @app.post("/collect/<kind>")
 def collect(kind):
+    # A legacy Scheduler trigger may still be enabled. Acknowledge it
+    # without reading the bucket or fetching any NWS data.
+    if kind == "forecast":
+        return "", 204
     jobs = {"radar-KMPX": collect_minute,
             "satellite": collect_satellite,
-            "forecast": collect_forecast,
             "air-quality": collect_air_quality,
             "metar-clouds": collect_metar_clouds}
     if kind not in jobs:

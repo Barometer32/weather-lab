@@ -14,12 +14,11 @@ REQUIRED = {
     'weather-live-metar-clouds': 'metar-clouds',
     'weather-live-radar': 'radar-KMPX',
     'weather-live-satellite': 'satellite',
-    'weather-live-forecast': 'forecast',
     'weather-live-air-quality': 'air-quality',
 }
 # Older jobs with this name predate the weather-live-* naming convention.
 LEGACY_NAMES = {'weather-hourly'}
-RETIRED_TARGETS = {'weather-live-current': 'current-hourly', 'weather-live-hrmetar': 'hrmetar',
+RETIRED_TARGETS = {'weather-live-forecast': 'forecast', 'weather-live-current': 'current-hourly', 'weather-live-hrmetar': 'hrmetar',
                    'weather-live-rapmetar': 'rapmetar', 'weather-live-hourly': 'hourly', 'weather-live-lamp': 'lamp',
                    'weather-live-nbm': 'nbm', 'weather-live-nbm-grid': 'nbm-grid',
                    'weather-live-nbm-text': 'nbm-text'}

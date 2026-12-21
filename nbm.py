@@ -10,8 +10,9 @@ import time
 from zoneinfo import ZoneInfo
 
 import requests
-from nws_forecast import LATITUDE, LONGITUDE
 
+
+LATITUDE, LONGITUDE = 44.9244, -93.4140  # Hopkins, MN
 CENTRAL = ZoneInfo("America/Chicago")
 HOUR = timedelta(hours=1)
 KEY = "live/nbm-hopkins-v2.json"

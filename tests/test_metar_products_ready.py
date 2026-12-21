@@ -12,7 +12,8 @@ def test_prepared_only_public_pages_never_download_upstream_data_when_empty():
     app._cache.clear()
     with patch.dict(os.environ,{'WEATHER_PREPARED_ONLY':'true'}),patch('app.get_store',return_value=None),patch('app.download') as source:
         client=app.app.test_client()
-        assert client.get('/api/forecast').status_code==503
+        assert client.get('/api/forecast').status_code==404
+        assert client.get('/api/nbm').status_code==503
         assert client.get('/api/satellite/truecolor').status_code==503
         assert client.get('/api/station-plots').status_code==503
     source.assert_not_called()

@@ -84,7 +84,7 @@ def check_site(url):
     print("Checking", url)
     check_layout(url)
     assets = re.findall(r'(?:src|href)="(/static/[^"]+\.(?:js|css)(?:\?[^"]*)?)"', read(url, "/"))
-    require("/static/style.css?v=hopkins-nbm-v1" in assets and "/static/app.js?v=hopkins-nbm-v1" in assets,
+    require("/static/style.css?v=nbm-only-v1" in assets and "/static/app.js?v=nbm-only-v1" in assets,
             "Missing application assets")
     for asset in assets:
         require(".." not in urlsplit(asset).path.split("/"), "Invalid asset path")
@@ -129,7 +129,7 @@ def verify_posts(revision):
         latest.setdefault(urlsplit(request["requestUrl"]).path, request["status"])
     missing = [endpoint for endpoint in REQUIRED.values() if latest.get("/collect/"+endpoint) != 200]
     require(not missing, "Waiting for successful Central POSTs for "+", ".join(missing))
-    print("All five collector paths returned HTTP 200 in", revision)
+    print("All four collector paths returned HTTP 200 in", revision)
 
 
 def confirm_route(url, revision):
@@ -314,7 +314,7 @@ def move():
         if moving_domain:
             recover("East site", lambda: retry("Checking restored East", lambda: check_site(SITE), 3))
         raise
-    print("VERIFIED:", SITE, "in", REGION, "with all five scheduled updates.")
+    print("VERIFIED:", SITE, "in", REGION, "with all four scheduled updates.")
     print("East services retained for recovery. No services, images or data were deleted.")
 
 

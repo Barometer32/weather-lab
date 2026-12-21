@@ -34,7 +34,7 @@ gcloud run services update weather-collector "${run[@]}" --image="$image" --no-t
 collector_revision="$(gcloud run services describe weather-collector "${run[@]}" --format=json |
   python3 -c 'import json,sys; print(next(t["revisionName"] for t in json.load(sys.stdin)["status"]["traffic"] if t.get("tag")==sys.argv[1]))' "$tag")"
 gcloud run services update-traffic weather-collector "${run[@]}" --to-revisions="$collector_revision=100"
-for job in weather-live-metar-clouds weather-live-radar weather-live-satellite weather-live-forecast weather-live-air-quality; do
+for job in weather-live-metar-clouds weather-live-radar weather-live-satellite weather-live-air-quality; do
   gcloud scheduler jobs run "$job" "${scheduler[@]}"
 done
 log="$(mktemp /tmp/weather-ready.XXXXXX)"

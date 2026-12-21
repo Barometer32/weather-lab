@@ -127,27 +127,6 @@ async function loadRadar(force = false) {
     }
   }
 }
-let forecastBusy = false, forecastData, forecastError, forecastExpiry;
-function renderForecast() {
-  clearTimeout(forecastExpiry);
-  if (!forecastData) return;
-  const data = forecastData;
-  const now = window.WeatherSun?.now?.() ?? Date.now();
-  const periods = data.periods.filter(p => Date.parse(p.endTime) > now);
-  if (periods.length && !document.hidden && !$("forecast").hidden) {
-    forecastExpiry = setTimeout(() => {
-      if (!document.hidden && !$("forecast").hidden) renderForecast();
-    }, Date.parse(periods[0].endTime) - now);
-  }
-  const delayed = data.stale || now - Date.parse(data.checkedAt) > 35 * 60_000;
-  const issued = data.updatedAt ? "NWS issued " + fullTime.format(new Date(data.updatedAt)) : "National Weather Service";
-  $("forecast-updated").textContent = (data._savedCopy ? "Saved · " : "") + issued;
-  const warning = forecastError || (delayed ? "Forecast updates are delayed." : "");
-  $("forecast-status").hidden = !warning && periods.length > 0;
-  $("forecast-status").textContent = periods.length === 0 ? "No current forecast periods remain. Please refresh." :
-    warning ? warning + " Showing the last available forecast." : "";
-  drawPeriods($("forecast-periods"), periods);
-}
 function drawPeriods(list, periods) {
   list.replaceChildren();
   periods.forEach(period => {
@@ -157,11 +136,8 @@ function drawPeriods(list, periods) {
     heading.append(name);
     if (Number.isFinite(period.temperature)) {
       const temperature = document.createElement("p"); temperature.className = "forecast-temperature";
-      const falling=period.temperatureTrend==="falling";
-      if(falling)temperature.className+=" falling";
-      const label = document.createElement("span"); label.textContent = falling?"Falling":period.isDaytime ? "High" : "Low";
-      const value = document.createElement("strong"); value.textContent = `${falling?"↓":""}${period.temperature}°${period.temperatureUnit || "F"}`;
-      if(falling)temperature.title=`Falling to ${period.temperature}°${period.temperatureUnit||"F"}${period.trendTargetTime?" by "+period.trendTargetTime:""}`;
+      const label = document.createElement("span"); label.textContent = period.isDaytime ? "High" : "Low";
+      const value = document.createElement("strong"); value.textContent = `${period.temperature}°${period.temperatureUnit || "F"}`;
       temperature.append(label, value);
       heading.append(temperature);
     }
@@ -170,36 +146,6 @@ function drawPeriods(list, periods) {
     row.append(heading, detail); list.append(row);
   });
 }
-function acceptForecast(data) {
-  forecastData = data;
-  forecastError = null;
-  if (!$("forecast").hidden) renderForecast();
-}
-async function loadForecast(force = false) {
-  // Repaint before awaiting anything. A suspended tab can have a pending fetch
-  // and a day/night boundary may have passed while its timers were stopped.
-  renderForecast();
-  if (forecastBusy) return;
-  forecastBusy = true;
-  $("refresh-forecast").disabled = true;
-  try {
-    const data = await window.WeatherPrepared.read("/api/forecast", {force});
-    // A subscription can already have delivered the fresh network response.
-    if (data !== forecastData && (!data._savedCopy || !forecastData ||
-        Date.parse(data.checkedAt) > Date.parse(forecastData.checkedAt))) acceptForecast(data);
-  } catch (error) {
-    forecastError = error.message;
-    if (forecastData) renderForecast();
-    else {
-      $("forecast-status").hidden = false;
-      $("forecast-status").textContent = forecastError;
-    }
-  } finally {
-    forecastBusy = false;
-    $("refresh-forecast").disabled = false;
-  }
-}
-
 let satelliteMap, satelliteFrames = [], satelliteOverlays = [], satelliteBoundaries = [], satelliteIndex = 0;
 let satelliteRequest = 0, satelliteBusy = false, satelliteSignature = "";
 function loopSignature(data) {
@@ -349,8 +295,9 @@ function acceptNbm(data) {
   renderNbm();
 }
 async function loadNbm(force=false) {
-  if ($("nbm").hidden || document.hidden || nbmBusy) return;
+  if ($("nbm").hidden || document.hidden) return;
   renderNbm();
+  if (nbmBusy) return;
   nbmBusy = true;
   $("refresh-nbm").disabled = true;
   try {
@@ -366,14 +313,13 @@ window.WeatherPrepared.subscribe("/api/nbm", acceptNbm);
 $("refresh-nbm").addEventListener("click",()=>loadNbm(true));
 setInterval(()=>loadNbm(true),30000);
 
-const tabs = ["current","clouds","radar","satellite","forecast","nbm","air-quality"];
+const tabs = ["current","clouds","radar","satellite","nbm","air-quality"];
 function selectTab(id) {
   window.WeatherFullscreen.select?.(id);
   for(const name of tabs) {$(name).hidden=name!==id; $("tab-"+name).setAttribute("aria-selected",String(name===id)); $("tab-"+name).tabIndex=name===id?0:-1;}
   if(id === "current") window.WeatherCurrent?.refresh();
   window.WeatherMetars?.select(id);
   if(id === "radar") { loadRadar(); setTimeout(()=>map && map.invalidateSize(),0); } else { ++radarRequest; radarBusy=false; $("refresh-radar").disabled=false; }
-  if(id === "forecast") loadForecast();
   if(id === "nbm") loadNbm();
   window.WeatherAirQuality?.select(id);
   if(id === "satellite") { loadSatellite(); setTimeout(()=>satelliteMap && satelliteMap.invalidateSize(),0); } else { ++satelliteRequest; satelliteBusy = false; $("refresh-satellite").disabled = false; }
@@ -387,7 +333,6 @@ for(const id of tabs) {
     selectTab(tabs[next]); $("tab-"+tabs[next]).focus();
   });
 }
-$("refresh-forecast").addEventListener("click",()=>loadForecast(true));
 $("refresh-radar").addEventListener("click",()=>loadRadar(true));
 $("radar-save-view").addEventListener("click",()=>{
   if(!map)return;
@@ -418,23 +363,6 @@ setInterval(()=>{
   });
 },15000);
 
-// Expiry is local. Read the prepared forecast a minute after each quarter-hour
-// collection so opening the page just before collection cannot add another cycle.
-function refreshVisibleForecast() {
-  if (!document.hidden && !$("forecast").hidden) loadForecast();
-}
-function scheduleForecastRefresh() {
-  const quarter = 15 * 60_000;
-  const now = window.WeatherSun?.now?.() ?? Date.now();
-  setTimeout(() => {
-    refreshVisibleForecast();
-    scheduleForecastRefresh();
-  }, quarter - (now - 60_000) % quarter);
-}
-scheduleForecastRefresh();
-window.addEventListener("focus", refreshVisibleForecast);
-window.addEventListener("online", refreshVisibleForecast);
-
 $("refresh-satellite").addEventListener("click",()=>loadSatellite(true));
 
 $("satellite-timeline").addEventListener("input",event=>showSatelliteFrame(Number(event.target.value)));
@@ -454,7 +382,6 @@ document.addEventListener("visibilitychange",()=>{
     if (!$("air-quality").hidden) window.WeatherAirQuality?.select("air-quality");
     if (!$("radar").hidden) loadRadar();
     if (!$("satellite").hidden) loadSatellite();
-    refreshVisibleForecast();
     loadNbm(true);
     window.WeatherPrepared.prime();
   }
@@ -469,7 +396,6 @@ window.WeatherPrepared.subscribe("/api/satellite/truecolor",data=>{
   if(satelliteBusy) satelliteQueued=true;
   else if(loopSignature(data)!==satelliteSignature) loadSatellite();
 });
-window.WeatherPrepared.subscribe("/api/forecast", acceptForecast);
 window.addEventListener("weather-layout-resize",()=>{
   if(!$("radar").hidden)map?.invalidateSize({pan:false});
   if(!$("satellite").hidden)satelliteMap?.invalidateSize({pan:false});

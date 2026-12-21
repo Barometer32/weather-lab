@@ -48,7 +48,7 @@ def check_layout(base):
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
     assert '/static/metar-model.js?v=airport-barb-tips-v1' in html
-    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "clouds", "radar", "satellite", "forecast", "nbm", "air-quality"]
+    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "clouds", "radar", "satellite", "nbm", "air-quality"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
     assert 'rapmet' not in html.lower()
@@ -63,16 +63,16 @@ def check_layout(base):
     assert '/static/metar-views.js?v=cloud-freeze-v1' in html
     assert '/static/observations.js' not in html
     assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=hopkins-nbm-v1' in html
+    assert '/static/prepared-data.js?v=nbm-only-v1' in html
     assert '/static/sun-angle.js?v=forecast-clock-v2' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html
     assert 'id="satellite-product"' not in html and '<h1>True Color</h1>' in html
-    assert '/static/app.js?v=hopkins-nbm-v1' in html
+    assert '/static/app.js?v=nbm-only-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     assert 'id="radar-product"' not in html and "KMPX · LOWEST TILT" in html
-    assert '/static/style.css?v=hopkins-nbm-v1' in html
-    assert 'id="forecast-periods"' in html
+    assert '/static/style.css?v=nbm-only-v1' in html
+    assert 'id="forecast"' not in html and 'id="forecast-periods"' not in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
     assert 'id="tab-expmetar"' not in html
@@ -126,7 +126,7 @@ def check_removed(base):
     for path in ("/api/metar-usa", "/static/contour-model.js", "/static/contour-view.js", "/static/contour-worker.js", "/static/metar-grid-averages.js",
                  "/api/observations", "/static/observations.js", "/static/metar-plots.js", "/static/avgmetar.js", "/api/tempest", "/static/tempest-views.js", "/api/airport-observations", "/static/airport-observations.js", "/api/rapmet", "/static/rapmet-views.js", "/static/rapmet-stations.json", "/api/satellite/02", "/api/prepared/satellite/02/20261114230000.jpg", "/api/conditions", "/static/conditions-model.js", "/static/conditions-views.js", "/api/rtmetar", "/api/mesonet", "/static/mesonet-views.js", "/api/observations/current", "/api/observations/rtma", "/static/current-observations.js", "/static/rtma-observations.js",
                  "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/hrmetar.js", "/api/expmetar", "/static/expmetar.js",
-                 "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js",
+                 "/api/forecast", "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js",
                  "/static/nbm.js", "/static/nbm-text.js", "/static/nbm-grid.js", "/static/metar-grid.js",
                  "/api/lamp", "/static/lamp-hourly.js", "/api/satellite/ntmicro", "/api/satellite/dcphase", "/api/prepared/satellite/dcphase/20261209181100.jpg"):
         try:
@@ -142,7 +142,6 @@ def check_products(base, radar_only=False):
     """Verify every retained tab reads fresh prepared data and saved imagery."""
     products = [("RADAR", "/api/radar?site=KMPX", "frames"),
                 ("SATELLITE True Color", "/api/satellite/truecolor", "frames"),
-                ("FORECAST", "/api/forecast", "periods"),
                 ("NBM Hopkins", "/api/nbm", "periods"),
                 ("AIR Q", "/api/air-quality", "frames")]
     for name, path, items in products:
@@ -158,8 +157,6 @@ def check_products(base, radar_only=False):
             assert [product["id"] for product in data["products"]] == ["truecolor"]
         if path == "/api/satellite/truecolor":
             assert data.get("product") == data.get("defaultProduct") == "truecolor" and len(data["frames"]) == 24, "Default True Color loop is still preparing"
-        if path == "/api/forecast":
-            assert "lamp" not in data and "hourly" not in data, "Expected the text forecast only"
         if path == "/api/nbm":
             assert data["point"] == {"name":"Hopkins, MN","latitude":44.9244,"longitude":-93.414}
             assert data["initializedAt"] and len(data["periods"]) == 14

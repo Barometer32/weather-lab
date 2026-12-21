@@ -128,9 +128,9 @@ def test_cleanup_preserves_other_jobs_targeting_retained_products():
 
 
 def test_pause_stops_owned_retired_jobs_and_exact_duplicates_only():
-    retired = job('weather-live-lamp', 'lamp')
-    duplicate = job('weather-live-duplicate-forecast', 'forecast')
-    different = job('weather-live-extra-forecast', 'forecast')
+    retired = job('weather-live-forecast', 'forecast')
+    duplicate = job('weather-live-duplicate-satellite', 'satellite')
+    different = job('weather-live-extra-satellite', 'satellite')
     different['schedule'] = '*/15 * * * *'
     rows = required() + [retired, duplicate, different]
 

@@ -80,8 +80,6 @@ select { border: 1px solid var(--border); background: white; border-radius: 6px;
 .swatch { width: 28px; height: 16px; border-radius: 3px; border: 1px solid #0002; }
 .legend-item small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
 .small-note, .source { font-size: 14px; color: var(--muted); max-width: 950px; }
-.forecast-placeholder { max-width: 800px; border: 1px solid var(--border); background: white; border-radius: 10px; padding: 28px; margin-top: 24px; }
-.forecast-placeholder p { color: var(--muted); }
 .planned { display: inline-block; font-size: 14px; color: #4a5c52; background: #eaf0ec; padding: 9px 12px; border-radius: 4px; }
 footer { max-width: 1280px; margin: 0 auto; padding: 20px 32px 30px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); }
 [hidden] { display: none!important; }
@@ -115,7 +113,6 @@ footer { max-width: 1280px; margin: 0 auto; padding: 20px 32px 30px; font-size: 
   .legend { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .legend-item { font-size: 13px; }
   footer { padding: 20px 16px; }
-  .forecast-placeholder { padding: 20px; }
 }
 
 /* One compact row per NWS day/night period. */
@@ -128,7 +125,6 @@ footer { max-width: 1280px; margin: 0 auto; padding: 20px 32px 30px; font-size: 
 .forecast-temperature span { font-size: 12px; line-height: 1.2; font-weight: 600; color: var(--muted); }
 .forecast-temperature strong { font-size: 32px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .forecast-detail { font-size: 15px; line-height: 1.55; margin: 0; }
-.forecast-temperature.falling { flex-direction:column; gap:2px; }
 .satellite-product-row { display: flex; gap: 12px; align-items: center; }
 .satellite-product-row label { font-size: 14px; font-weight: 600; }
 #satellite-description { min-height: 44px; }
@@ -296,9 +292,9 @@ main > [role="tabpanel"] > .map-viewer { display:flex; flex-direction:column; fl
 #legend .small-note { margin:2px 0 0; font-size:10px; line-height:1.2; }
 .satellite-product-row { margin:0 0 7px; gap:8px; }
 .satellite-product-row select { min-height:36px; padding:5px 8px; font-size:13px; }
-:is(#forecast,#nbm) .section-heading p:not(.eyebrow) { font-size:12px; }
-#forecast-periods, #nbm-periods { flex:1 1 0; min-height:0; overflow:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
-#forecast-status, #nbm-status { margin:0 0 8px; }
+#nbm .section-heading p:not(.eyebrow) { font-size:12px; }
+#nbm-periods { flex:1 1 0; min-height:0; overflow:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+#nbm-status { margin:0 0 8px; }
 .airq-viewer { width:100%; max-width:none; flex:1 1 0!important; min-height:0; display:flex; flex-direction:column; margin:0; }
 .airq-map-stage { flex:1 1 0; min-height:0; grid-template-rows:minmax(0,1fr) auto; }
 #air-quality-map { grid-row:1; width:100%; height:100%; min-height:0; max-height:none; object-fit:contain; }
@@ -325,7 +321,7 @@ body.map-focus main { padding-top:6px; }
   .viewer-actions button { font-size:11px; padding:6px 8px; }
   .airq-legend { gap:5px 8px; font-size:9px; }
   .airq-controls { grid-template-areas:"time" "timeline"; gap:0; }
-  :is(#forecast,#nbm) .section-heading p:not(.eyebrow) { font-size:10px; }
+  #nbm .section-heading p:not(.eyebrow) { font-size:10px; }
 }
 @media(max-height:500px) {
   .header-inner { display:none; }

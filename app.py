@@ -422,36 +422,6 @@ def local_hourly_metars(now):
     return cached("local-hourly-metars", 3600, lambda: collect(download, now))
 
 
-def get_forecast(now=None, *, failures=None):
-    from nws_forecast import (FORECAST_URL, JSON_FEED, SOURCE_URL, POINT_URL, normalize_forecast,
-                              normalize_text_forecast, point_forecast_url, normalize_point_forecast)
-    now = now or utcnow()
-
-    def point():
-        url = cached("hopkins-point-url", 86400, lambda: point_forecast_url(json.loads(download(POINT_URL))))
-        return normalize_point_forecast(json.loads(download(url)), now, url)
-
-    def fetch():
-        sources = (
-            ("text", lambda: normalize_text_forecast(download(SOURCE_URL).decode("utf-8"), now)),
-            ("json", lambda: {**normalize_forecast(json.loads(download(FORECAST_URL)), now),
-                              "forecastFeed": JSON_FEED}),
-            ("point", point),
-        )
-        for name, loader in sources:
-            try:
-                return loader()
-            except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-                app.logger.warning("NWS %s forecast unavailable: %s", name, error)
-                if failures is not None:
-                    reason = getattr(error, "code", None) or ("network" if isinstance(error, OSError) else "invalid")
-                    failures[name] = reason
-                if name == "point":
-                    raise
-
-    return cached("nws-forecast", 300, fetch)
-
-
 @app.get("/")
 def index():
     # Home renders without fetching weather reports.
@@ -493,34 +463,6 @@ def nbm_api():
     except Exception:
         app.logger.exception("NBM snapshot unavailable")
     return jsonify(error="Waiting for a complete NBM forecast."), 503, headers
-
-
-@app.get("/api/forecast")
-def forecast_api():
-    try:
-        from nws_forecast import FORECAST_VERSION, current_periods, text_forecast_only
-        now = utcnow()
-        data = prepared_snapshot("forecast", 2100)
-        if data is None and os.environ.get("WEATHER_PREPARED_ONLY") == "true":
-            return jsonify(error="The background forecast is being prepared."),503,{"Cache-Control":"no-store"}
-        data = data or get_forecast(now)
-        if data.get("forecastVersion") != FORECAST_VERSION:
-            return jsonify(error="The matching NWS webpage forecast is being prepared. Please refresh shortly."), 503
-        periods = current_periods(data["periods"], now)
-        if not periods:
-            return jsonify(error="No current forecast periods remain. Background updates may be delayed."), 503
-        if data.get("stale") and get_store() is not None:
-            # A failed attempt must never reset the freshness of the saved forecast.
-            try:
-                failure = cached("forecast-failure", 30, lambda: get_store().read_json("live/forecast-failure.json"))
-                if failure and failure["attemptedAt"] > data["checkedAt"]:
-                    data["lastFailedAttempt"] = failure
-            except Exception:
-                app.logger.warning("Forecast diagnostics unavailable")
-        return jsonify(text_forecast_only(data, periods)), 200, {"Cache-Control": "no-store"}
-    except Exception:
-        app.logger.exception("NWS forecast unavailable")
-        return jsonify(error="The NWS forecast is unavailable. Please try again shortly."), 502
 
 
 @app.get("/api/satellite/<product>")

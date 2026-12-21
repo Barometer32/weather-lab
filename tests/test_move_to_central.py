@@ -105,7 +105,7 @@ class Cloud:
         assert self.routes[m.REGION, m.COLLECTOR] in args[2]
         self.events.append(("posts",))
         return [{"httpRequest": {"requestUrl": self.targets[name]+"/collect/"+path,
-                                 "status": 502 if self.fail == "posts" and path == "forecast" else 200}}
+                                 "status": 502 if self.fail == "posts" and path == "satellite" else 200}}
                 for name, path in m.REQUIRED.items()]
 
 
@@ -129,7 +129,7 @@ def test_cutover_and_rerun(cloud):
     assert ("posts",) in events[:switch]
     assert ("check", cloud.url(m.REGION, m.WEB)) in events[:switch]
     assert ("check", m.SITE) in events[switch:]
-    assert len([a for a in events if a[:3] == (*m.SCHEDULER, "run")]) == 5
+    assert len([a for a in events if a[:3] == (*m.SCHEDULER, "run")]) == len(m.REQUIRED)
     events.clear()
     m.move()
     assert all(a[0] in ("check", "posts") for a in events)
