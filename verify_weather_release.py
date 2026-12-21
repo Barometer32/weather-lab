@@ -163,6 +163,11 @@ def check_products(base, radar_only=False):
         if path == "/api/nbm":
             assert data["point"] == {"name":"Hopkins, MN","latitude":44.9244,"longitude":-93.414}
             assert data["initializedAt"] and len(data["periods"]) == 14
+            assert sum(p["isDaytime"] for p in data["periods"]) == 7
+            for period in data["periods"]:
+                detail = period["detailedForecast"]
+                assert "Ceiling" not in detail and " ft" not in detail
+                assert all(int(chance) % 10 == 0 for chance in re.findall(r"(\d+)%", detail))
             assert all(p["detailedForecast"] and isinstance(p["temperature"], int) for p in data["periods"])
         if path == "/api/air-quality":
             assert "pendingHour" not in data
