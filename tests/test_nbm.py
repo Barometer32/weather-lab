@@ -7,8 +7,8 @@ import nbm
 from test_realtime import MemoryStore
 
 RUN = datetime(2026, 12, 21, tzinfo=timezone.utc)
-VALUES = dict(TMP=30, TMIN=22, TMAX=44, SKY=50, CIG=1900, WIND=7,
-              WDIR=270, GUST=18, P01=10, P06=25, P12=40, BASE=None, phase=None,
+VALUES = dict(TMP=30, TMIN=22, TMAX=44, SKY=50, WIND=7,
+              WDIR=270, GUST=18, P01=10, P06=25, P12=40, phase=None,
               APCP1=0, APCP6=0, ASNOW1=0, ASNOW6=0)
 
 
@@ -45,7 +45,7 @@ def test_seven_days_seven_nights_for_every_run_and_rollover():
                 assert periods[-1]['temperature'] == (44 if periods[-1]['isDaytime'] else 22)
 
 
-def test_changes_and_cloud_level_limits():
+def test_changes_in_sky_and_precipitation():
     data = sample(RUN)
     data['points']['15'].update(SKY=5, CIG=5100)
     data['points']['21'].update(SKY=75, CIG=890)
@@ -54,7 +54,7 @@ def test_changes_and_cloud_level_limits():
     assert rows[0]['name'] == 'Tonight'
     assert rows[1]['name'] == 'Monday'
     text = rows[1]['detailedForecast']
-    assert 'Sunny in the morning, then mostly cloudy with a low layer in the afternoon.' in text
+    assert 'Sunny in the morning, then mostly cloudy in the afternoon.' in text
     assert all(' ft' not in p['detailedForecast'] for p in rows)
     assert '70% chance of snow, mainly in the afternoon. Snowfall about 1.3 in.' in text
     assert 'layer' not in rows[7]['detailedForecast']
@@ -94,13 +94,14 @@ def test_resume_and_publish_one_complete_run():
         assert response.json['point']['name'] == 'Hopkins, MN'
 
 
-def test_cloud_levels_without_numeric_heights():
-    for feet, level in ((6499, "low"), (6500, "mid-level"), (20000, "mid-level"), (20001, "high")):
-        assert nbm.layer([dict(SKY=80, CIG=feet, BASE=500)]) == level
-        assert nbm.layer([dict(SKY=65, CIG=None, BASE=feet)]) == level
+def test_sky_uses_only_cloud_cover_even_for_old_snapshots():
     a, b = [dict(SKY=73, CIG=9500)], [dict(SKY=72, CIG=1000)]
-    assert nbm.sky_text(a+b, a, b, False) == 'Mostly cloudy with mid-level clouds in the evening and low clouds overnight.'
-    assert nbm.sky_text([dict(SKY=80)], [], [], True) == 'Mostly cloudy.'
+    assert nbm.sky_text(a+b, a, b, False) == 'Mostly cloudy.'
+    assert nbm.sky_text([dict(SKY=50, BASE=25000)], [], [], True) == 'Partly cloudy.'
+    assert nbm.sky_text([dict(SKY=96, CIG=900)], [], [], True) == 'Cloudy.'
+    clear = [dict(SKY=0)]
+    assert nbm.sky_text(a+clear, a, clear, False) == 'Mostly cloudy in the evening, then clear overnight.'
+    assert all(not set(keys) & {'CIG','BASE'} for keys in nbm.plan(RUN).values())
 
 
 def test_speeds_and_gust_timing():

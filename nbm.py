@@ -98,10 +98,6 @@ def inventory(index, run, lead):
         elif not any(extra):
             if code == "TCDC" and level == "surface":
                 name = "SKY"
-            elif code == "CEIL" and level == "cloud ceiling":
-                name = "CIG"
-            elif code == "CEIL" and level == "cloud base":
-                name = "BASE"
             elif code in ("WIND","WDIR","GUST") and level == "10 m above ground":
                 name = code
             elif code in ("TMP","TMIN","TMAX") and level == "2 m above ground":
@@ -131,8 +127,6 @@ def plan(run):
             keys = []
             if offset in (3, 9) or lead <= 12:
                 keys += ["SKY", "WIND", "WDIR", "GUST"]
-                if lead <= 84:
-                    keys += ["CIG", "BASE"]
             if lead <= 12:
                 keys += ["TMP"]
             if offset in (6, 12) and lead >= 6:
@@ -173,16 +167,11 @@ def get_point(run, lead, keys, row, deadline):
                         phases[kind] = decode(read(path, fields[kind]), run, valid) or 0
             row[name] = max(phases, key=phases.get) if max(phases.values(), default=0) >= 5 else None
             continue
-        if name == "BASE" and (row.get("CIG") is not None or row["SKY"] < 13):
-            row[name] = None
-            continue
-        if name not in fields and name in ("CIG","BASE","P01","P06","ASNOW1","ASNOW6","APCP1","APCP6"):
+        if name not in fields and name in ("P01","P06","ASNOW1","ASNOW6","APCP1","APCP6"):
             row[name] = None
             continue
         value = decode(read(path, fields[name]), run, valid)
-        if name in ("CIG", "BASE"):
-            value = round(value/0.3048) if value is not None and 0 <= value < 25000 else None
-        elif name.startswith(("APCP", "ASNOW")):
+        if name.startswith(("APCP", "ASNOW")):
             # Total water (kg/m²) and snowfall depth (m), both stored in inches.
             if value is not None:
                 value = round(value / (25.4 if name.startswith("APCP") else 0.0254), 5)
@@ -269,43 +258,14 @@ def timing(day):
     return ("in the morning", "in the afternoon") if day else ("in the evening", "overnight")
 
 
-def layer(rows):
-    # A broken/overcast layer is more representative than stray lower clouds.
-    levels = []
-    for row in rows:
-        height = row.get("CIG")
-        if height is None:
-            height = row.get("BASE")
-        if height is not None and row["SKY"] >= 13:
-            levels.append("low" if height < 6500 else "mid-level" if height <= 20000 else "high")
-    # Do not infer an intermediate layer by averaging two different heights.
-    return next((level for level in levels if levels.count(level) > len(rows)/2), None)
-
-
 def sky_text(rows, first, second, day):
-    def phrase(part):
-        cover = sky_label(mean(p["SKY"] for p in part), day)
-        level = layer(part)
-        if level and cover not in ("sunny", "clear"):
-            if cover == "cloudy":
-                return f"overcast with {level} clouds"
-            if cover == "mostly cloudy":
-                return f"mostly cloudy with a {level} layer"
-            return f"{cover} with {level} clouds"
-        return cover
-
     if first and second:
         a, b = (mean(p["SKY"] for p in part) for part in (first, second))
-        early, late = timing(day)
-        if abs(a-b) >= 20 and sky_label(a, day) != sky_label(b, day):
-            return f"{phrase(first).capitalize()} {early}, then {phrase(second)} {late}."
-        x, y = layer(first), layer(second)
-        cover = sky_label(mean(p["SKY"] for p in rows), day).capitalize()
-        if x and y and x != y:
-            return f"{cover} with {x} clouds {early} and {y} clouds {late}."
-        if bool(x) != bool(y):
-            return f"{cover} with {x or y} clouds {early if x else late}."
-    return phrase(rows).capitalize() + "."
+        before, after = sky_label(a, day), sky_label(b, day)
+        if abs(a-b) >= 20 and before != after:
+            early, late = timing(day)
+            return f"{before.capitalize()} {early}, then {after} {late}."
+    return sky_label(mean(p["SKY"] for p in rows), day).capitalize() + "."
 
 
 def wind_text(rows, first, second, day):

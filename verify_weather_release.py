@@ -166,7 +166,7 @@ def check_products(base, radar_only=False):
             assert sum(p["isDaytime"] for p in data["periods"]) == 7
             for period in data["periods"]:
                 detail = period["detailedForecast"]
-                assert "Ceiling" not in detail and " ft" not in detail
+                assert not re.search(r"\b(ceiling|layer|mid-level|low clouds|high clouds|ft)\b", detail, re.I)
                 assert all(int(chance) % 10 == 0 for chance in re.findall(r"(\d+)%", detail))
             assert all(p["detailedForecast"] and isinstance(p["temperature"], int) for p in data["periods"])
         if path == "/api/air-quality":

@@ -12,7 +12,7 @@ GitHub branch: `experimental-airport-plots`.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** shows only True Color, which requires daylight. The last 24 available source images are retained.
 - **FORECAST** shows the NWS Hopkins day/night text forecast, including falling-temperature arrows and targets. The NWS point API backs up both MapClick formats.
-- **NBM** shows seven days and seven nights of model guidance for the single grid cell nearest Hopkins (44.9244, -93.4140). Periods follow the 00/12 UTC low/high windows. Summaries compare both halves of each period. Cloud levels use the modeled ceiling or cloud base when available through hour 84. Low is below 6,500 ft AGL, mid-level is 6,500–20,000 ft and high is above 20,000 ft. Winds compare the two halves of each period. Precipitation chances round to the nearest 10 percentage points. Amounts use non-overlapping model accumulations in inches, with water equivalent kept separate from snowfall depth.
+- **NBM** shows seven days and seven nights of model guidance for the single grid cell nearest Hopkins (44.9244, -93.4140). Periods follow the 00/12 UTC low/high windows. Summaries compare cloud cover and winds across both halves of each period. Precipitation chances round to the nearest 10 percentage points. Amounts use non-overlapping model accumulations in inches, with water equivalent kept separate from snowfall depth.
 - **AIR Q** uses prepared Minnesota maps from EPA AirNow’s latest and 24-hour combined AQI contour layers. Each source hour appears after its image loads.
 
 ## Background updates
