@@ -26,17 +26,17 @@ const flush=()=>new Promise(r=>setImmediate(r));
  let clock=Date.parse("2026-12-12T23:46:00Z");
  const scheduled=setup(()=>Promise.resolve(new Response('{"periods":["Tonight"]}')));
  scheduled.context.Date=class extends Date { static now(){return clock;} };
- await scheduled.api.read("/api/nbm");
- for(let second=1;second<15;second++){
-  clock+=1000;
-  await scheduled.api.read("/api/nbm");
+ await scheduled.api.read("/api/forecast");
+ for(let minute=1;minute<15;minute++){
+  clock+=60000;
+  await scheduled.api.read("/api/forecast");
  }
  assert.equal(scheduled.requests.length,1,"reuse forecast on focus until the next cycle");
- clock+=1000;
- await scheduled.api.read("/api/nbm");
- assert.equal(scheduled.requests.length,2,"forecast refreshes after 15 seconds");
+ clock+=60000;
+ await scheduled.api.read("/api/forecast");
+ assert.equal(scheduled.requests.length,2,"forecast refreshes every 15 minutes");
  await flush();
- await scheduled.api.read("/api/nbm",{force:true});
+ await scheduled.api.read("/api/forecast",{force:true});
  assert.equal(scheduled.requests.length,3,"manual refresh remains available");
  let attempts=0;
  const timeout=setup(async(url,options)=>{
@@ -45,13 +45,13 @@ const flush=()=>new Promise(r=>setImmediate(r));
   return new Response('{"periods":["Tonight"]}');
  });
  timeout.context.window.AbortSignal={timeout:ms=>({timeout:ms})};
- await assert.rejects(timeout.api.read("/api/nbm",{force:true}),/timeout/);
- assert.equal((await timeout.api.read("/api/nbm",{force:true})).periods[0],"Tonight");
- const noStorage=setup(()=>Promise.resolve(new Response(JSON.stringify({periods:['forecast']}))),true);assert.equal((await noStorage.api.read('/api/nbm')).periods[0],'forecast');
+ await assert.rejects(timeout.api.read("/api/forecast",{force:true}),/timeout/);
+ assert.equal((await timeout.api.read("/api/forecast",{force:true})).periods[0],"Tonight");
+ const noStorage=setup(()=>Promise.resolve(new Response(JSON.stringify({periods:['forecast']}))),true);assert.equal((await noStorage.api.read('/api/forecast')).periods[0],'forecast');
  cacheRows.clear();
  const hour=3600000;
  const radarUrl='/api/radar?site=KMPX';
- for(const url of ['/api/current','/api/station-plots?view=loop',radarUrl,'/api/satellite/truecolor','/api/nbm','/api/aqi']){
+ for(const url of ['/api/current','/api/station-plots?view=loop',radarUrl,'/api/satellite/truecolor','/api/forecast','/api/aqi']){
   await cache.put(url,new Response('{"saved":true}',{headers:{'X-Weather-Saved-At':String(Date.now()-3*hour)}}));
  }
  const expired=radarUrl;
@@ -71,7 +71,7 @@ const flush=()=>new Promise(r=>setImmediate(r));
  let releaseForecast;
  const slowForecast=new Promise(resolve=>{releaseForecast=resolve;});
  const warm=setup(async url=>{
-  if(url==='/api/nbm')return slowForecast;
+  if(url==='/api/forecast')return slowForecast;
   if(url.startsWith('/api/prepared/'))return new Response(JSON.stringify({meta:{site:'KMPX',id:url.includes('new')?'two':'one'}}));
   return new Response(JSON.stringify(url.includes('radar')?manifests:url.includes('satellite')?{frames:[{url:'/api/prepared/old-sat.jpg'},{url:url.endsWith('/truecolor')?'/api/prepared/sat.jpg':'/api/prepared/alternate.jpg'}]}:url==='/api/aqi'?{aqi:36}:{history:[],frames:[]}));
  });
@@ -84,12 +84,12 @@ const flush=()=>new Promise(r=>setImmediate(r));
  assert.ok(!warm.requests.includes('/api/observations/rtma'),'startup never fetches the retired RTMA trial');
  assert.ok(deleted.includes('/api/expmetar'),'retired experimental map cache is cleared');
  assert.ok(!warm.requests.some(url=>url.startsWith('/api/nws/')),'travel weather is fetched only on demand');
- for(const url of ['/api/air-quality','/api/forecast',radarUrl+'&product=composite','/api/hrmetar','/api/hourly','/api/lamp','/api/satellite/ntmicro']){
+ for(const url of ['/api/air-quality','/api/nbm',radarUrl+'&product=composite','/api/hrmetar','/api/hourly','/api/lamp','/api/satellite/ntmicro']){
   await assert.rejects(warm.api.read(url),/Unknown prepared/);
   assert.ok(!warm.requests.includes(url)&&deleted.includes(url),'retired data is cleared');
  }
  assert.ok(!warm.requests.includes('/api/rtmetar')&&!warm.requests.includes('/api/mesonet'),'startup never requests retired station products');
- assert.ok(['/api/station-plots?view=loop','/api/nbm','/api/aqi','/api/radar?site=KMPX','/api/satellite/truecolor'].every(url=>warm.requests.includes(url)),'default and retained views prime their prepared manifests');
+ assert.ok(['/api/station-plots?view=loop','/api/forecast','/api/aqi','/api/radar?site=KMPX','/api/satellite/truecolor'].every(url=>warm.requests.includes(url)),'default and retained views prime their prepared manifests');
  assert.ok(!warm.requests.includes('/api/satellite/02')&&deleted.includes('/api/satellite/02'),'the retired Visible Red manifest is cleared and never requested');
  assert.equal(warm.requests[0],'/api/current','the default tab starts its prepared read first');
  assert.ok(!warm.requests.includes('/api/airport-observations')&&!warm.requests.includes('/api/rapmet'),'removed observations and RAPMET do not preload');

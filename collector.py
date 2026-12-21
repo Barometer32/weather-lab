@@ -41,25 +41,35 @@ def check_latest_satellite(store, now):
         locks["satellite"].release()
 
 
-nbm_lock = threading.Lock()
+forecast_lock = threading.Lock()
 
 
-def check_nbm(store, now):
-    if not nbm_lock.acquire(blocking=False):
+def check_forecast(store, now):
+    # Use the existing minute job for startup and missed quarter-hours.
+    # Only the first successful check in a quarter needs to fetch from NWS.
+    if not forecast_lock.acquire(blocking=False):
         return
     try:
-        from nbm import collect as prepare_nbm
-        prepare_nbm(store, now)
+        from nws_forecast import FORECAST_VERSION, timestamp
+        slot = now.replace(minute=now.minute // 15 * 15, second=0, microsecond=0)
+        previous = store.read_json("live/forecast.json") or {}
+        if (previous.get("forecastVersion") == FORECAST_VERSION and previous.get("checkedAt")
+                and timestamp(previous["checkedAt"]) >= slot):
+            return
+        failure = store.read_json("live/forecast-failure.json")
+        if failure and timestamp(failure["attemptedAt"]) >= max(slot, now - timedelta(minutes=2)):
+            return
+        collect_forecast(store, now)
     except Exception:
-        app.logger.exception("NBM check failed, retaining previous complete forecast")
+        app.logger.exception("NWS check failed, retaining previous forecast")
     finally:
-        nbm_lock.release()
+        forecast_lock.release()
 
 
 def collect_minute(store, now):
     # Existing minute tick. Independent tasks publish as soon as each is ready.
     with ThreadPoolExecutor(max_workers=2) as pool:
-        pool.submit(check_nbm, store, now)
+        pool.submit(check_forecast, store, now)
         if now.minute % 5:
             pool.submit(check_latest_satellite, store, now)
         return collect_radar_site(store, now, "KMPX")
@@ -231,6 +241,29 @@ def collect_metar_clouds(store, now):
 def collect_air_quality(store, now):
     from air_quality import collect
     return collect(store, now)
+
+
+def collect_forecast(store, now):
+    from nws_forecast import current_periods, text_forecast_only, timestamp
+    weather._cache.pop("nws-forecast", None)
+    failures = {}
+    try:
+        data = weather.get_forecast(now, failures=failures)
+    except Exception:
+        if failures:
+            store.write_json("live/forecast-failure.json", {"attemptedAt": weather.iso(now), "sources": failures})
+        raise
+    previous = store.read_json("live/forecast.json")
+    if (previous and previous.get("forecastVersion") == data["forecastVersion"]
+            and current_periods(previous["periods"], now)
+            and timestamp(previous["updatedAt"]).replace(second=0, microsecond=0) >
+            timestamp(data["updatedAt"]).replace(second=0, microsecond=0)):
+        # NWS's two formats can briefly disagree. Keep the newer forecast.
+        data = previous
+    data = text_forecast_only(data, data["periods"])
+    data["checkedAt"] = weather.iso(now)
+    store.write_json("live/forecast.json", data)
+    return {"periods": len(data["periods"]), "feed": data.get("forecastFeed")}
 
 
 @app.get("/healthz")

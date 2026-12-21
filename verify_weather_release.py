@@ -1,7 +1,6 @@
 """Verify prepared weather products and the Upper Midwest maps."""
 import argparse
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
 import json
 import re
 import time
@@ -49,7 +48,7 @@ def check_layout(base):
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
     assert '/static/metar-model.js?v=airport-barb-tips-v1' in html
-    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "clouds", "radar", "satellite", "nbm"]
+    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "clouds", "radar", "satellite", "forecast"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
     assert 'rapmet' not in html.lower()
@@ -64,20 +63,20 @@ def check_layout(base):
     assert '/static/metar-views.js?v=cloud-freeze-v1' in html
     assert '/static/observations.js' not in html
     assert 'air-quality-views' not in html and 'air-quality-map' not in html
-    assert '/static/prepared-data.js?v=local-aqi-v1' in html
+    assert '/static/prepared-data.js?v=hopkins-nws-v1' in html
     assert '/static/sun-angle.js?v=forecast-clock-v2' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html
     assert 'id="satellite-product"' not in html and '<h1>True Color</h1>' in html
-    assert '/static/app.js?v=nbm-even-v1' in html
+    assert '/static/app.js?v=hopkins-nws-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     assert 'id="radar-product"' not in html and "KMPX · LOWEST TILT" in html
-    assert '/static/style.css?v=local-aqi-v1' in html
-    assert 'id="forecast"' not in html and 'id="forecast-periods"' not in html
+    assert '/static/style.css?v=hopkins-nws-v1' in html
+    assert 'id="forecast"' in html and 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
     assert 'id="tab-expmetar"' not in html
-    assert 'id="tab-nws"' not in html and 'id="nbm-periods"' in html
+    assert 'id="tab-nws"' not in html and 'id="nbm"' not in html and "NATIONAL WEATHER SERVICE · HOPKINS, MN" in html
     assert "nws-travel.js" not in html and "lamp-hourly.js" not in html
     assert 'id="forecast-hourly"' not in html and 'forecast-switch' not in html
     assert 'tempest' not in html.lower()
@@ -127,7 +126,7 @@ def check_removed(base):
     for path in ("/api/metar-usa", "/static/contour-model.js", "/static/contour-view.js", "/static/contour-worker.js", "/static/metar-grid-averages.js",
                  "/api/observations", "/static/observations.js", "/static/metar-plots.js", "/static/avgmetar.js", "/api/tempest", "/static/tempest-views.js", "/api/airport-observations", "/static/airport-observations.js", "/api/rapmet", "/static/rapmet-views.js", "/static/rapmet-stations.json", "/api/satellite/02", "/api/prepared/satellite/02/20261114230000.jpg", "/api/conditions", "/static/conditions-model.js", "/static/conditions-views.js", "/api/rtmetar", "/api/mesonet", "/static/mesonet-views.js", "/api/observations/current", "/api/observations/rtma", "/static/current-observations.js", "/static/rtma-observations.js",
                  "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/hrmetar.js", "/api/expmetar", "/static/expmetar.js",
-                 "/api/air-quality", "/static/air-quality-views.js", "/api/forecast", "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js",
+                 "/api/air-quality", "/static/air-quality-views.js", "/api/nbm", "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js",
                  "/static/nbm.js", "/static/nbm-text.js", "/static/nbm-grid.js", "/static/metar-grid.js",
                  "/api/lamp", "/static/lamp-hourly.js", "/api/satellite/ntmicro", "/api/satellite/dcphase", "/api/prepared/satellite/dcphase/20261209181100.jpg"):
         try:
@@ -143,7 +142,7 @@ def check_products(base, radar_only=False):
     """Verify every retained tab reads fresh prepared data and saved imagery."""
     products = [("RADAR", "/api/radar?site=KMPX", "frames"),
                 ("SATELLITE True Color", "/api/satellite/truecolor", "frames"),
-                ("NBM Hopkins", "/api/nbm", "periods"),
+                ("FORECAST Hopkins", "/api/forecast", "periods"),
                 ("CURRENT AQI", "/api/aqi", "observedAt")]
     for name, path, items in products:
         if radar_only and not path.startswith("/api/radar?"):
@@ -158,19 +157,12 @@ def check_products(base, radar_only=False):
             assert [product["id"] for product in data["products"]] == ["truecolor"]
         if path == "/api/satellite/truecolor":
             assert data.get("product") == data.get("defaultProduct") == "truecolor" and len(data["frames"]) == 24, "Default True Color loop is still preparing"
-        if path == "/api/nbm":
-            assert data["point"] == {"name":"Hopkins, MN","latitude":44.9244,"longitude":-93.414}
-            run = datetime.fromisoformat(data["initializedAt"].replace("Z", "+00:00"))
-            local = run.astimezone(ZoneInfo("America/Chicago"))
-            assert local.hour % 2 == 0 and local.minute == 0, "Expected an even-hour Hopkins NBM run"
-            assert data["staleAt"] and len(data["periods"]) == 14
-            print(f"Verified NBM initialization: {local:%Y-%m-%d %H:%M %Z}.")
-            assert sum(p["isDaytime"] for p in data["periods"]) == 7
-            for period in data["periods"]:
-                detail = period["detailedForecast"]
-                assert not re.search(r"\b(ceiling|layer|mid-level|low clouds|high clouds|ft)\b", detail, re.I)
-                assert all(int(chance) % 10 == 0 for chance in re.findall(r"(\d+)%", detail))
-            assert all(p["detailedForecast"] and isinstance(p["temperature"], int) for p in data["periods"])
+        if path == "/api/forecast":
+            assert data["source"] == "National Weather Service" and data["location"] == "Hopkins, MN"
+            assert data["latitude"] == 44.9244 and data["longitude"] == -93.414
+            assert data["updatedAt"] and "lamp" not in data and "hourly" not in data
+            assert all(p["name"] and p["detailedForecast"] for p in data["periods"])
+            print(f"Verified NWS issuance: {data['updatedAt']} via {data['forecastFeed']}.")
         if path == "/api/aqi":
             assert data["area"] == "Twin Cities" and type(data["aqi"]) is int and data["aqi"] >= 0
             assert data["pollutant"] and data["category"] and "frames" not in data

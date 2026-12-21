@@ -16,7 +16,7 @@ const click=id=>get(id+'-button').events.click();
  delete root.requestFullscreen;
  await click('satellite');assert.ok(document.body.classList.contains('map-focus'),'iPhone fallback fills the app viewport');assert.ok(!get('satellite').classList.contains('expanded'),'No fixed overlay covers the page tabs');
  let before=resizes.satellite;windowEvents.resize();viewportEvents.resize();assert.equal(resizes.satellite,before+2);
- context.window.WeatherFullscreen.select('nbm');assert.ok(!document.body.classList.contains('map-focus'),'Forecast gets its normal heading and scrollable list');
+ context.window.WeatherFullscreen.select('forecast');assert.ok(!document.body.classList.contains('map-focus'),'Forecast gets its normal heading and scrollable list');
  await click('clouds');let escaped=false;events.keydown({key:'Escape',preventDefault(){escaped=true;}});assert.ok(escaped);assert.ok(!document.body.classList.contains('map-focus'));
  root.requestFullscreen=async()=>{throw Error('Unsupported');};await click('radar');assert.ok(document.body.classList.contains('map-focus'));await click('radar');assert.ok(!document.body.classList.contains('map-focus'));
  console.log('Fullscreen checks passed: whole-app native mode, visible page navigation, phone fallback, tab changes, Escape and resize.');

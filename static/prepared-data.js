@@ -8,21 +8,25 @@ window.WeatherPrepared = (() => {
   const radarManifest="/api/radar?site=KMPX",satelliteManifest="/api/satellite/truecolor";
 
   const airQuality="/api/aqi";
-  const paths=[current,metarLoop,radarManifest,satelliteManifest,airQuality,"/api/nbm"];
+  const paths=[current,metarLoop,radarManifest,"/api/forecast",satelliteManifest,airQuality];
   const defaultImagery=[radarManifest,satelliteManifest];
   const hour=3600000;
   const maxSavedAge=url=>url===current||url===metarLoop?12*hour:6*hour;
   function fresh(url, stamp) {
     const now = Date.now();
-    if (url === "/api/nbm") return now-stamp < 15000 && Math.floor(now/hour)===Math.floor(stamp/hour);
     if (url === satelliteManifest) return now-stamp < 8000;
+    if (url === "/api/forecast") {
+      const clock = window.WeatherSun?.now?.() ?? now;
+      const slot = ms => Math.floor((ms-60_000)/(15*60_000));
+      return stamp <= now && slot(clock) === slot(clock-(now-stamp));
+    }
     return now-stamp < (url.includes("radar") ? 15000 : 30000);
   }
   async function disk(){try{return await window.caches?.open(cacheName);}catch(_){return null;}}
   // Drop retired product manifests without disturbing other saved weather.
   disk().then(cache=>cache&&Promise.all([
     cache.delete("/api/air-quality"),
-    cache.delete("/api/forecast",{ignoreSearch:true}),
+    cache.delete("/api/nbm",{ignoreSearch:true}),
     cache.delete("/api/tempest",{ignoreSearch:true}),
     cache.delete("/api/conditions",{ignoreSearch:true}),
     cache.delete(radarManifest+"&product=composite"),
@@ -61,7 +65,7 @@ window.WeatherPrepared = (() => {
         const started=Date.now();
         // Do not let one stalled forecast request block every later refresh.
         const options={cache:"no-store"};
-        if((url==="/api/nbm"||url===metarLoop||url===satelliteManifest||url===airQuality) && window.AbortSignal?.timeout) options.signal=window.AbortSignal.timeout(15000);
+        if((url==="/api/forecast"||url===metarLoop||url===satelliteManifest||url===airQuality) && window.AbortSignal?.timeout) options.signal=window.AbortSignal.timeout(15000);
         const response=await fetch(url,options),data=await response.json();
         if(!response.ok)throw Error(data.error||"Prepared weather data unavailable.");
         if((url===current||url===metarLoop)&&data.serverTime)window.WeatherSun?.sync(data.serverTime,started);

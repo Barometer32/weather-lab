@@ -41,7 +41,8 @@ Solar elevation: NOAA Global Monitoring Laboratory solar position calculations.
 https://gml.noaa.gov/grad/solcalc/calcdetails.html
 
 
-Forecast data: National Weather Service MapClick point forecast JSON/text feed.
+Forecasts come from the National Weather Service Hopkins point forecast, MapClick text and JSON feeds.
+https://api.weather.gov/points/44.9244,-93.414
 https://forecast.weather.gov/MapClick.php?lat=44.9244&lon=-93.414&FcstType=json
 
 Satellite imagery: NOAA GOES-East products and local sector processing/maps by
@@ -56,7 +57,3 @@ https://aviationweather.gov/help/data/
 Native radar decoder: MetPy 1.7.1 (NSF Unidata), BSD 3-Clause.
 https://github.com/Unidata/MetPy
 https://registry.opendata.aws/noaa-nexrad/
-
-National Blend of Models (NBM) CONUS core grids from NOAA via the AWS Open Data Registry
-https://registry.opendata.aws/noaa-nbm/
-Weather Lab generates local summaries from the model data. Grid extraction uses ECMWF ecCodes and pyproj.
