@@ -28,7 +28,7 @@ The air quality job checks AirNow every five minutes. Hopkins ZIP 55343 belongs 
 
 The radar job runs every minute. Between the five-minute satellite updates it also checks the True Color listing in parallel and saves only a new latest frame. The satellite job still fills gaps in the 24-frame loop and refreshes boundaries. The visible satellite page checks the prepared list every 15 seconds. The timestamp is the source observation time, which precedes publication.
 
-The same minute tick checks NOAA for a new hourly NBM run. The collector reads indexed GRIB ranges, decodes just the Hopkins value per field, and resumes partial runs on the next tick. A spare period covers rollover while a new run is pending. Only 14 periods go to the browser. The timestamp is model initialization in Central time.
+The same minute tick checks NOAA for NBM runs initialized at even hours in Hopkins (midnight, 2 AM, …, 10 PM Central). Odd-hour cycles are skipped, including during recovery. The previous complete forecast stays visible until the next eligible run is ready, even when it arrives during an odd hour. The delay notice starts two hours after the next eligible initialization. The collector reads indexed GRIB ranges, decodes just the Hopkins value per field, and resumes partial runs on the next tick. A spare period covers rollover while a new run is pending. Only 14 periods go to the browser. The timestamp is model initialization in Central time.
 
 Airport reports for CURRENT and CLOUDS are checked every two minutes, with an additional check at :05. The visible NBM forecast checks for newly prepared guidance every 30 seconds. Expired periods drop off locally, including when the page wakes up. Page views read saved objects without triggering collection.
 

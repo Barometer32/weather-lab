@@ -15,8 +15,8 @@ import requests
 LATITUDE, LONGITUDE = 44.9244, -93.4140  # Hopkins, MN
 CENTRAL = ZoneInfo("America/Chicago")
 HOUR = timedelta(hours=1)
-KEY = "live/nbm-hopkins-v2.json"
-PENDING = "live/nbm-hopkins-pending-v2.json"
+KEY = "live/nbm-hopkins-even-v1.json"
+PENDING = "live/nbm-hopkins-even-pending-v1.json"
 ROOT = "https://noaa-nbm-grib2-pds.s3.amazonaws.com/"
 LOCK = threading.Lock()
 LOG = logging.getLogger(__name__)
@@ -192,14 +192,32 @@ def get_point(run, lead, keys, row, deadline):
         row[name] = value
 
 
+def even_hour(run):
+    return run.astimezone(CENTRAL).hour % 2 == 0
+
+
+def next_run(run):
+    # Step in UTC so the skipped or repeated local hour is handled naturally.
+    candidate = run.astimezone(timezone.utc) + HOUR
+    while not even_hour(candidate):
+        candidate += HOUR
+    return candidate
+
+
 def collect(store, now, budget=32):
     latest = store.read_json(KEY) or {}
-    hour = now.replace(minute=0, second=0, microsecond=0)
-    pending = store.read_json(PENDING) or {}
-    for age in range(5):
+    hour = now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    pending = None
+    for age in range(6):
         run = hour - age*HOUR
+        # Filter initialization, not publication. A late 6 AM run still
+        # qualifies at 7 AM, including for retries and cold starts.
+        if not even_hour(run):
+            continue
         if latest.get("initializedAt", "") >= iso(run):
             return
+        if pending is None:
+            pending = store.read_json(PENDING) or {}
         work = plan(run)
         if pending.get("initializedAt") == iso(run):
             break
@@ -410,6 +428,8 @@ def forecast(snapshot, now):
                  precip_text(points, left, now, day)]
         periods.append({"name":name, "startTime":iso(left), "endTime":iso(end), "isDaytime":day,
                         "temperature":round(temperature), "detailedForecast":" ".join(filter(None, parts))})
+    # Give the next eligible cycle time to publish and finish processing.
+    stale_at = next_run(run) + 2*HOUR
     return {"initializedAt":iso(run), "checkedAt":snapshot["checkedAt"],
             "point":{"name":"Hopkins, MN","latitude":LATITUDE,"longitude":LONGITUDE},
-            "stale":now-run > 3*HOUR, "periods":periods}
+            "staleAt":iso(stale_at), "stale":now >= stale_at, "periods":periods}

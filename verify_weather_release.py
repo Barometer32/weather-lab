@@ -1,6 +1,7 @@
 """Verify prepared weather products and the Upper Midwest maps."""
 import argparse
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 import json
 import re
 import time
@@ -68,7 +69,7 @@ def check_layout(base):
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html
     assert 'id="satellite-product"' not in html and '<h1>True Color</h1>' in html
-    assert '/static/app.js?v=local-aqi-v1' in html
+    assert '/static/app.js?v=nbm-even-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     assert 'id="radar-product"' not in html and "KMPX · LOWEST TILT" in html
     assert '/static/style.css?v=local-aqi-v1' in html
@@ -159,7 +160,11 @@ def check_products(base, radar_only=False):
             assert data.get("product") == data.get("defaultProduct") == "truecolor" and len(data["frames"]) == 24, "Default True Color loop is still preparing"
         if path == "/api/nbm":
             assert data["point"] == {"name":"Hopkins, MN","latitude":44.9244,"longitude":-93.414}
-            assert data["initializedAt"] and len(data["periods"]) == 14
+            run = datetime.fromisoformat(data["initializedAt"].replace("Z", "+00:00"))
+            local = run.astimezone(ZoneInfo("America/Chicago"))
+            assert local.hour % 2 == 0 and local.minute == 0, "Expected an even-hour Hopkins NBM run"
+            assert data["staleAt"] and len(data["periods"]) == 14
+            print(f"Verified NBM initialization: {local:%Y-%m-%d %H:%M %Z}.")
             assert sum(p["isDaytime"] for p in data["periods"]) == 7
             for period in data["periods"]:
                 detail = period["detailedForecast"]

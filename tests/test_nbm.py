@@ -153,3 +153,73 @@ def test_amount_fields_select_and_convert_units():
     with patch('nbm.read',return_value=raw), patch('nbm.decode',side_effect=[2.54,0.0254,35]):
         nbm.get_point(RUN,12,['APCP6','ASNOW6','phase'],result,float('inf'))
     assert result == {'APCP6': 0.1, 'ASNOW6': 1.0, 'phase':'snow'}
+
+
+def test_even_hopkins_hours_in_winter_and_summer():
+    for month, offset in [(12, 6), (6, 5)]:
+        midnight = RUN.replace(month=month, hour=offset)
+        runs = [midnight + i*nbm.HOUR for i in range(24)]
+        assert [i for i, run in enumerate(runs) if nbm.even_hour(run)] == list(range(0, 24, 2))
+        for run in runs[::2]:
+            assert nbm.next_run(run) == run + 2*nbm.HOUR
+            store = MemoryStore()
+            store.write_json(nbm.KEY, sample(run))
+            with patch('nbm.read') as read:
+                nbm.collect(store, run + timedelta(hours=1, minutes=59))
+                read.assert_not_called()
+
+
+def test_dst_transitions_keep_even_local_hours():
+    for midnight, expected in [(datetime(2026, 3, 8, 6, tzinfo=timezone.utc), 4),
+                               (datetime(2026, 11, 1, 5, tzinfo=timezone.utc), 2)]:
+        after = nbm.next_run(midnight)
+        assert after == midnight + 3*nbm.HOUR
+        assert after.astimezone(nbm.CENTRAL).hour == expected
+        assert nbm.forecast(sample(midnight), after)['staleAt'] == nbm.iso(after + 2*nbm.HOUR)
+
+
+def test_late_six_am_and_pm_cycles_skip_odd_hours_and_hold_existing_forecast():
+    for run in (RUN, RUN + 12*nbm.HOUR):
+        store = MemoryStore()
+        prior = sample(run - 2*nbm.HOUR)
+        store.write_json(nbm.KEY, prior)
+        store.write_json(nbm.PENDING, sample(run - nbm.HOUR))
+        now = run + timedelta(hours=1, minutes=8)
+        missing = nbm.requests.Response()
+        missing.status_code = 404
+        with patch('nbm.read', side_effect=nbm.requests.HTTPError(response=missing)) as read:
+            nbm.collect(store, now)
+            read.assert_called_once_with(nbm.url(run, 180) + '.idx')
+        assert store.read_json(nbm.KEY) == prior
+        assert not nbm.forecast(prior, now)['stale']
+        assert nbm.forecast(prior, run + 2*nbm.HOUR)['stale']
+        def fetch(cycle, lead, keys, row, deadline):
+            assert cycle == run
+            row.update({k: VALUES[k] for k in keys})
+        with patch('nbm.read', return_value=b'idx') as read, patch('nbm.get_point', side_effect=fetch):
+            nbm.collect(store, now)
+            read.assert_called_once_with(nbm.url(run, 180) + '.idx')
+        assert store.read_json(nbm.KEY)['initializedAt'] == nbm.iso(run)
+
+
+def test_cold_start_falls_back_only_to_prior_even_cycle():
+    store = MemoryStore()
+    missing = nbm.requests.Response()
+    missing.status_code = 404
+    prior = RUN - 2*nbm.HOUR
+    def fetch(cycle, lead, keys, row, deadline):
+        assert cycle == prior
+        row.update({k: VALUES[k] for k in keys})
+    with patch('nbm.read', side_effect=[nbm.requests.HTTPError(response=missing), b'idx']) as read, \
+            patch('nbm.get_point', side_effect=fetch):
+        nbm.collect(store, RUN + timedelta(minutes=6))
+        assert [call.args[0] for call in read.call_args_list] == [
+            nbm.url(RUN, 180)+'.idx', nbm.url(prior, 170)+'.idx']
+    assert store.read_json(nbm.KEY)['initializedAt'] == nbm.iso(prior)
+
+
+def test_api_does_not_return_an_odd_hour_snapshot():
+    store = MemoryStore()
+    store.write_json(nbm.KEY, sample(RUN - nbm.HOUR))
+    with patch('app.get_store', return_value=store), patch('app.utcnow', return_value=RUN), patch.object(app, '_cache', {}):
+        assert app.app.test_client().get('/api/nbm').status_code == 503

@@ -273,7 +273,7 @@ function renderNbm(error = "") {
   const now = window.WeatherSun?.now?.() ?? Date.now();
   const data = nbmData;
   const periods = data?.periods.filter(period=>Date.parse(period.endTime)>now) || [];
-  const delayed = data && (data.stale || now-Date.parse(data.initializedAt)>3*3600000);
+  const delayed = data && (data.stale || now >= Date.parse(data.staleAt));
   const notice = error || (delayed ? "The next model run is delayed. Showing the last complete run." : "");
   $("nbm-status").hidden = !notice;
   $("nbm-status").textContent = notice;
@@ -289,6 +289,8 @@ function renderNbm(error = "") {
   }
 }
 function acceptNbm(data) {
+  // Ignore browser snapshots from the old hourly feed, even when newer.
+  if (!data.staleAt) return;
   if(nbmData && (Date.parse(data.initializedAt)<Date.parse(nbmData.initializedAt) ||
     (data._savedCopy && !nbmData._savedCopy && data.initializedAt===nbmData.initializedAt))) return;
   nbmData = data;

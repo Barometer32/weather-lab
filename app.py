@@ -451,12 +451,12 @@ def current_api():
 
 @app.get("/api/nbm")
 def nbm_api():
-    from nbm import KEY, forecast
+    from nbm import KEY, even_hour, forecast
     headers = {"Cache-Control": "no-store"}
     try:
         store = get_store()
         snapshot = cached(KEY, 8, lambda: store.read_json(KEY)) if store else None
-        if snapshot:
+        if snapshot and even_hour(datetime.fromisoformat(snapshot["initializedAt"])):
             data = forecast(snapshot, utcnow())
             if data["periods"]:
                 return jsonify(data), 200, headers
