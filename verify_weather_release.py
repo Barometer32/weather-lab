@@ -37,18 +37,18 @@ def check_layout(base):
     assert 'id="tab-observations"' not in html and '<section id="observations"' not in html
     assert 'href="/api/station-plots?view=loop" as="fetch"' in html
     assert 'href="/api/current" as="fetch"' in html
-    assert '/static/current-hourly.js?v=current-backfill-v1' in html
+    assert '/static/current-hourly.js?v=local-aqi-v1' in html
     current = html.split('<section id="current"', 1)[1].split('</section>', 1)[0]
     assert re.findall(r'<h1>([^<]+)</h1>', current) == ["KMSP · KFCM · KMIC"]
     assert re.findall(r'<th scope="col">([^<]+)</th>', current) == ["Time (CT)", "Temp.", "Dew point", "Wind"]
-    assert html.index('id="current-sun-angle"') < html.index('id="refresh-current"')
+    assert current.index('id="current-aqi"') < html.index('id="current-sun-angle"') < html.index('id="refresh-current"')
     assert 'id="current-temp"' not in html
     assert 'airport-observations.js' not in html
     assert 'rtma-observations.js' not in html
     assert 'id="tab-conditions"' not in html and 'conditions-views.js' not in html
     assert 'current-observations.js' not in html and '/api/observations/' not in html
     assert '/static/metar-model.js?v=airport-barb-tips-v1' in html
-    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "clouds", "radar", "satellite", "nbm", "air-quality"]
+    assert re.findall(r'<button role="tab" id="tab-([^\"]+)"', html) == ["current", "clouds", "radar", "satellite", "nbm"]
     assert 'id="metar-product"' not in html
     assert 'AIRPORT METARS · UPPER MIDWEST' in html
     assert 'rapmet' not in html.lower()
@@ -62,16 +62,16 @@ def check_layout(base):
     assert all(asset not in html for asset in ("/static/metar-grid-averages.js", "/static/contour-view.js", "/api/metar-usa"))
     assert '/static/metar-views.js?v=cloud-freeze-v1' in html
     assert '/static/observations.js' not in html
-    assert '/static/air-quality-views.js?v=airq-source-hours-v3' in html
-    assert '/static/prepared-data.js?v=nbm-only-v1' in html
+    assert 'air-quality-views' not in html and 'air-quality-map' not in html
+    assert '/static/prepared-data.js?v=local-aqi-v1' in html
     assert '/static/sun-angle.js?v=forecast-clock-v2' in html
     assert 'id="metar-notice"' not in html
     assert 'id="sun-angle"' in html
     assert 'id="satellite-product"' not in html and '<h1>True Color</h1>' in html
-    assert '/static/app.js?v=nbm-only-v1' in html
+    assert '/static/app.js?v=local-aqi-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     assert 'id="radar-product"' not in html and "KMPX · LOWEST TILT" in html
-    assert '/static/style.css?v=nbm-only-v1' in html
+    assert '/static/style.css?v=local-aqi-v1' in html
     assert 'id="forecast"' not in html and 'id="forecast-periods"' not in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
@@ -126,7 +126,7 @@ def check_removed(base):
     for path in ("/api/metar-usa", "/static/contour-model.js", "/static/contour-view.js", "/static/contour-worker.js", "/static/metar-grid-averages.js",
                  "/api/observations", "/static/observations.js", "/static/metar-plots.js", "/static/avgmetar.js", "/api/tempest", "/static/tempest-views.js", "/api/airport-observations", "/static/airport-observations.js", "/api/rapmet", "/static/rapmet-views.js", "/static/rapmet-stations.json", "/api/satellite/02", "/api/prepared/satellite/02/20261114230000.jpg", "/api/conditions", "/static/conditions-model.js", "/static/conditions-views.js", "/api/rtmetar", "/api/mesonet", "/static/mesonet-views.js", "/api/observations/current", "/api/observations/rtma", "/static/current-observations.js", "/static/rtma-observations.js",
                  "/api/rapmetar", "/static/rapmetar-views.js", "/api/hourly", "/api/hrmetar", "/static/hrmetar.js", "/api/expmetar", "/static/expmetar.js",
-                 "/api/forecast", "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js",
+                 "/api/air-quality", "/static/air-quality-views.js", "/api/forecast", "/api/nws/places", "/api/nws/weather", "/static/nws-travel.js",
                  "/static/nbm.js", "/static/nbm-text.js", "/static/nbm-grid.js", "/static/metar-grid.js",
                  "/api/lamp", "/static/lamp-hourly.js", "/api/satellite/ntmicro", "/api/satellite/dcphase", "/api/prepared/satellite/dcphase/20261209181100.jpg"):
         try:
@@ -143,7 +143,7 @@ def check_products(base, radar_only=False):
     products = [("RADAR", "/api/radar?site=KMPX", "frames"),
                 ("SATELLITE True Color", "/api/satellite/truecolor", "frames"),
                 ("NBM Hopkins", "/api/nbm", "periods"),
-                ("AIR Q", "/api/air-quality", "frames")]
+                ("CURRENT AQI", "/api/aqi", "observedAt")]
     for name, path, items in products:
         if radar_only and not path.startswith("/api/radar?"):
             continue
@@ -166,10 +166,11 @@ def check_products(base, radar_only=False):
                 assert not re.search(r"\b(ceiling|layer|mid-level|low clouds|high clouds|ft)\b", detail, re.I)
                 assert all(int(chance) % 10 == 0 for chance in re.findall(r"(\d+)%", detail))
             assert all(p["detailedForecast"] and isinstance(p["temperature"], int) for p in data["periods"])
-        if path == "/api/air-quality":
-            assert "pendingHour" not in data
-            assert all(f["time"] == f["sourceTime"] and f.get("sourceProduct") != "airnow-combined-kml"
-                       for f in data["frames"]), "Air Q loop must use published source-hour maps"
+        if path == "/api/aqi":
+            assert data["area"] == "Twin Cities" and type(data["aqi"]) is int and data["aqi"] >= 0
+            assert data["pollutant"] and data["category"] and "frames" not in data
+            print(f"Verified {name}: {data['aqi']} observed {data['observedAt']}.")
+            continue
         if items == "frames":
             asset = data[items][-1]["url"]
             assert asset.startswith("/api/prepared/"), f"{name}: asset is not prepared"

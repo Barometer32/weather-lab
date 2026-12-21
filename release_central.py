@@ -59,7 +59,8 @@ def deploy(image):
             retry("Checking traffic for "+n, lambda: require(
                 active(service(n, REGION)) == revisions[n], "Traffic not ready for "+n))
             if n == COLLECTOR:
-                retry("Checking candidate and prepared data", lambda: verify(preview), 28, 10)
+                # Allow a full five-minute scheduler interval for the first local AQI.
+                retry("Checking candidate and prepared data", lambda: verify(preview), 38, 10)
         retry("Checking public site", lambda: verify(SITE), 5, 8)
     except BaseException:
         for n in reversed(changes):

@@ -51,7 +51,7 @@ const flush=()=>new Promise(r=>setImmediate(r));
  cacheRows.clear();
  const hour=3600000;
  const radarUrl='/api/radar?site=KMPX';
- for(const url of ['/api/current','/api/station-plots?view=loop',radarUrl,'/api/satellite/truecolor','/api/nbm','/api/air-quality']){
+ for(const url of ['/api/current','/api/station-plots?view=loop',radarUrl,'/api/satellite/truecolor','/api/nbm','/api/aqi']){
   await cache.put(url,new Response('{"saved":true}',{headers:{'X-Weather-Saved-At':String(Date.now()-3*hour)}}));
  }
  const expired=radarUrl;
@@ -73,23 +73,23 @@ const flush=()=>new Promise(r=>setImmediate(r));
  const warm=setup(async url=>{
   if(url==='/api/nbm')return slowForecast;
   if(url.startsWith('/api/prepared/'))return new Response(JSON.stringify({meta:{site:'KMPX',id:url.includes('new')?'two':'one'}}));
-  return new Response(JSON.stringify(url.includes('radar')?manifests:url.includes('satellite')?{frames:[{url:'/api/prepared/old-sat.jpg'},{url:url.endsWith('/truecolor')?'/api/prepared/sat.jpg':'/api/prepared/alternate.jpg'}]}:url==='/api/air-quality'?{frames:[{url:'/api/prepared/airq.png'}]}:{history:[],frames:[]}));
+  return new Response(JSON.stringify(url.includes('radar')?manifests:url.includes('satellite')?{frames:[{url:'/api/prepared/old-sat.jpg'},{url:url.endsWith('/truecolor')?'/api/prepared/sat.jpg':'/api/prepared/alternate.jpg'}]}:url==='/api/aqi'?{aqi:36}:{history:[],frames:[]}));
  });
  const priming=warm.api.prime();
  for(let i=0;i<8;i++)await flush();
- assert.equal(warm.idle.length,3,'a slow forecast does not delay warming the default radar, satellite, and Air Q frames');
+ assert.equal(warm.idle.length,2,'a slow forecast does not delay warming the default radar and satellite frames');
  await assert.rejects(warm.api.read('/api/observations'),/Unknown prepared/);
  assert.ok(!warm.requests.includes('/api/observations')&&deleted.includes('/api/observations'),'the retired hourly summary is cleared and never requested');
  assert.ok(!warm.requests.includes('/api/metar-usa')&&deleted.includes('/api/metar-usa'),'the retired national product is cleared and never requested');
  assert.ok(!warm.requests.includes('/api/observations/rtma'),'startup never fetches the retired RTMA trial');
  assert.ok(deleted.includes('/api/expmetar'),'retired experimental map cache is cleared');
  assert.ok(!warm.requests.some(url=>url.startsWith('/api/nws/')),'travel weather is fetched only on demand');
- for(const url of ['/api/forecast',radarUrl+'&product=composite','/api/hrmetar','/api/hourly','/api/lamp','/api/satellite/ntmicro']){
+ for(const url of ['/api/air-quality','/api/forecast',radarUrl+'&product=composite','/api/hrmetar','/api/hourly','/api/lamp','/api/satellite/ntmicro']){
   await assert.rejects(warm.api.read(url),/Unknown prepared/);
   assert.ok(!warm.requests.includes(url)&&deleted.includes(url),'retired data is cleared');
  }
  assert.ok(!warm.requests.includes('/api/rtmetar')&&!warm.requests.includes('/api/mesonet'),'startup never requests retired station products');
- assert.ok(['/api/station-plots?view=loop','/api/nbm','/api/air-quality','/api/radar?site=KMPX','/api/satellite/truecolor'].every(url=>warm.requests.includes(url)),'default and retained views prime their prepared manifests');
+ assert.ok(['/api/station-plots?view=loop','/api/nbm','/api/aqi','/api/radar?site=KMPX','/api/satellite/truecolor'].every(url=>warm.requests.includes(url)),'default and retained views prime their prepared manifests');
  assert.ok(!warm.requests.includes('/api/satellite/02')&&deleted.includes('/api/satellite/02'),'the retired Visible Red manifest is cleared and never requested');
  assert.equal(warm.requests[0],'/api/current','the default tab starts its prepared read first');
  assert.ok(!warm.requests.includes('/api/airport-observations')&&!warm.requests.includes('/api/rapmet'),'removed observations and RAPMET do not preload');
@@ -109,7 +109,7 @@ const flush=()=>new Promise(r=>setImmediate(r));
  for(const callback of warm.idle)callback();
  await warm.api.radar(manifests.frames[1],manifests);
  assert.equal(warm.requests.length,before+1,'the latest radar scan is warmed and reused');
- assert.deepEqual(new Set(warm.imageReads),new Set(['/api/prepared/sat.jpg','/api/prepared/airq.png']),'only the default satellite and Air Q frames are warmed');
+ assert.deepEqual(new Set(warm.imageReads),new Set(['/api/prepared/sat.jpg']),'only the default satellite frame is warmed');
  releaseForecast(new Response('{"periods":[]}'));
  await priming;
  console.log('Prepared data checks passed: shared requests, persistent saved snapshots, fresh subscriptions, failure retention, disabled storage fallback, preloading and decoded radar reuse.');

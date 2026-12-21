@@ -7,12 +7,11 @@ GitHub branch: `experimental-airport-plots`.
 
 ## Current pages
 
-- **CURRENT** opens first and loads a compact snapshot of the latest complete KMSP, KFCM, and KMIC average and the 12 hours before it. The collector fills earlier gaps from the NOAA station archive. The sun angle appears beside Refresh.
+- **CURRENT** opens first and loads a compact snapshot of the latest complete KMSP, KFCM, and KMIC average and the 12 hours before it. The collector fills earlier gaps from the NOAA station archive. The local AQI sits to the left of the sun angle. Tap it for the source, category, primary pollutant and observation time.
 - **CLOUDS** shows each eligible airport's sky cover and lowest broken or overcast ceiling for the selected hour. The map freezes at the :02 collection with one report per airport observed during :40–:59 of the preceding hour. The routine :53 report wins, then the latest routine METAR, then a SPECI. Late reports leave the map unchanged. CURRENT still waits until :05 for any fallback to :53. Nearby station markers can overlap.
 - **RADAR** uses native KMPX Level II lowest-tilt scans and a two-hour timeline.
 - **SATELLITE** shows only True Color, which requires daylight. The last 24 available source images are retained.
 - **NBM** shows seven days and seven nights of model guidance for the single grid cell nearest Hopkins (44.9244, -93.4140). Periods follow the 00/12 UTC low/high windows. Summaries compare cloud cover and winds across both halves of each period. Precipitation chances round to the nearest 10 percentage points. Amounts use non-overlapping model accumulations in inches, with water equivalent kept separate from snowfall depth.
-- **AIR Q** uses prepared Minnesota maps from EPA AirNow’s latest and 24-hour combined AQI contour layers. Each source hour appears after its image loads.
 
 ## Background updates
 
@@ -24,6 +23,8 @@ GitHub branch: `experimental-airport-plots`.
 | weather-live-radar | /collect/radar-KMPX |
 | weather-live-satellite | /collect/satellite |
 | weather-live-air-quality | /collect/air-quality |
+
+The air quality job checks AirNow every five minutes. Hopkins ZIP 55343 belongs to the Twin Cities, MN reporting area. CURRENT displays the highest pollutant AQI for its latest observation hour. After three hours without a new reading the value becomes a dash.
 
 The radar job runs every minute. Between the five-minute satellite updates it also checks the True Color listing in parallel and saves only a new latest frame. The satellite job still fills gaps in the 24-frame loop and refreshes boundaries. The visible satellite page checks the prepared list every 15 seconds. The timestamp is the source observation time, which precedes publication.
 

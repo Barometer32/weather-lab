@@ -34,7 +34,8 @@ Radar road lines: U.S. Census Bureau TIGERweb transportation layers.
 https://tigerweb.geo.census.gov/tigerwebmain/TIGERweb_apps.html
 
 Air Quality: U.S. EPA AirNow and Minnesota Pollution Control Agency.
-https://www.pca.state.mn.us/air-water-land-climate/current-air-quality-conditions
+https://files.airnowtech.org/airnow/today/reportingarea.dat
+https://files.airnowtech.org/airnow/today/cityzipcodes.csv
 
 Solar elevation: NOAA Global Monitoring Laboratory solar position calculations.
 https://gml.noaa.gov/grad/solcalc/calcdetails.html

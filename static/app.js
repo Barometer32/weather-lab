@@ -313,7 +313,7 @@ window.WeatherPrepared.subscribe("/api/nbm", acceptNbm);
 $("refresh-nbm").addEventListener("click",()=>loadNbm(true));
 setInterval(()=>loadNbm(true),30000);
 
-const tabs = ["current","clouds","radar","satellite","nbm","air-quality"];
+const tabs = ["current","clouds","radar","satellite","nbm"];
 function selectTab(id) {
   window.WeatherFullscreen.select?.(id);
   for(const name of tabs) {$(name).hidden=name!==id; $("tab-"+name).setAttribute("aria-selected",String(name===id)); $("tab-"+name).tabIndex=name===id?0:-1;}
@@ -321,7 +321,6 @@ function selectTab(id) {
   window.WeatherMetars?.select(id);
   if(id === "radar") { loadRadar(); setTimeout(()=>map && map.invalidateSize(),0); } else { ++radarRequest; radarBusy=false; $("refresh-radar").disabled=false; }
   if(id === "nbm") loadNbm();
-  window.WeatherAirQuality?.select(id);
   if(id === "satellite") { loadSatellite(); setTimeout(()=>satelliteMap && satelliteMap.invalidateSize(),0); } else { ++satelliteRequest; satelliteBusy = false; $("refresh-satellite").disabled = false; }
 }
 for(const id of tabs) {
@@ -379,7 +378,6 @@ document.addEventListener("visibilitychange",()=>{
   if (!document.hidden) {
     if (!$("current").hidden) window.WeatherCurrent?.refresh();
     if (!$("clouds").hidden) window.WeatherMetars?.refresh();
-    if (!$("air-quality").hidden) window.WeatherAirQuality?.select("air-quality");
     if (!$("radar").hidden) loadRadar();
     if (!$("satellite").hidden) loadSatellite();
     loadNbm(true);

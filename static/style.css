@@ -237,21 +237,6 @@ body.map-expanded { overflow:hidden; overscroll-behavior:none; }
 .local-station-table th:first-child,.local-station-table td:first-child { text-align:left; }
 .local-station-table td:first-child { font-weight:600; }
 
-/* Air Q uses the full map area; the compact key sits below the image. */
-.airq-viewer { width:min(100%,1100px,calc(78dvh * 1100 / 1206 + 2px)); margin-inline:auto; border:1px solid var(--border); border-radius:10px; overflow:hidden; background:white; }
-#air-quality-map { display:block; width:100%; height:auto; max-height:78dvh; object-fit:contain; }
-#air-quality-map[hidden] { display:none; }
-.airq-controls { display:grid; grid-template-columns:minmax(0,1fr) 2fr; grid-template-areas:"time timeline"; align-items:center; gap:12px; }
-.airq-controls .timeline-control { width:100%; }
-.airq-map-stage { display:grid; grid-template-columns:minmax(0,1fr); }
-.airq-legend { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; width:100%; padding:8px 10px; border-top:1px solid var(--border); background:white; color:#333; font-size:11px; line-height:1.2; }
-.airq-legend span { display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; }
-.airq-legend i { display:block; flex:0 0 auto; width:100%; height:8px; }
-@media(max-width:600px) {
-  .airq-controls { grid-template-columns:1fr; grid-template-areas:"time" "timeline"; }
-  .airq-legend { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px 10px; }
-}
-
 .plot-sky-unknown { fill:#111; font:800 9px system-ui,sans-serif; stroke:none !important; }
 
 
@@ -295,11 +280,6 @@ main > [role="tabpanel"] > .map-viewer { display:flex; flex-direction:column; fl
 #nbm .section-heading p:not(.eyebrow) { font-size:12px; }
 #nbm-periods { flex:1 1 0; min-height:0; overflow:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
 #nbm-status { margin:0 0 8px; }
-.airq-viewer { width:100%; max-width:none; flex:1 1 0!important; min-height:0; display:flex; flex-direction:column; margin:0; }
-.airq-map-stage { flex:1 1 0; min-height:0; grid-template-rows:minmax(0,1fr) auto; }
-#air-quality-map { grid-row:1; width:100%; height:100%; min-height:0; max-height:none; object-fit:contain; }
-.airq-legend { grid-row:2; padding:6px 10px; font-size:10px; }
-.airq-controls { flex:0 0 auto; padding:5px 10px; }
 body.map-focus .header-inner,body.map-focus .section-heading { display:none; }
 body.map-focus main { padding-top:6px; }
 @media(max-width:950px) {
@@ -319,8 +299,6 @@ body.map-focus main { padding-top:6px; }
   .viewer-frame-time { font-size:11px; line-height:1.25; }
   .viewer-actions { gap:5px; }
   .viewer-actions button { font-size:11px; padding:6px 8px; }
-  .airq-legend { gap:5px 8px; font-size:9px; }
-  .airq-controls { grid-template-areas:"time" "timeline"; gap:0; }
   #nbm .section-heading p:not(.eyebrow) { font-size:10px; }
 }
 @media(max-height:500px) {
@@ -333,21 +311,21 @@ body.map-focus main { padding-top:6px; }
 
 /* Center compact desktop timelines; phone controls retain their full width. */
 @media (min-width:951px) {
-  .viewer-controls,.airq-controls {
+  .viewer-controls {
     grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);
     grid-template-areas:"time timeline actions";
   }
-  .viewer-controls .timeline-control,.airq-controls .timeline-control {
+  .viewer-controls .timeline-control {
     width:100%; max-width:520px; justify-self:center;
   }
   .viewer-controls .viewer-actions { justify-self:end; }
 }
 
-.sun-angle-readout { display:inline-flex; align-items:baseline; gap:6px; color:var(--muted); white-space:nowrap; }
-.sun-angle-readout strong { color:#182521; font-size:24px; font-variant-numeric:tabular-nums; line-height:1; }
+:is(.sun-angle-readout,.aqi-readout) { display:inline-flex; align-items:baseline; gap:6px; color:var(--muted); white-space:nowrap; }
+:is(.sun-angle-readout,.aqi-readout) strong { color:#182521; font-size:24px; font-variant-numeric:tabular-nums; line-height:1; }
 @media(max-width:600px) {
-  .sun-angle-readout { flex-direction:column; align-items:center; gap:3px; font-size:10px; line-height:1; }
-  .sun-angle-readout strong { font-size:18px; }
+  :is(.sun-angle-readout,.aqi-readout) { flex-direction:column; align-items:center; gap:3px; font-size:10px; line-height:1; }
+  :is(.sun-angle-readout,.aqi-readout) strong { font-size:18px; }
 }
 body.map-focus #clouds .section-heading { display:flex; min-height:44px; margin-bottom:6px; }
 body.map-focus #clouds .eyebrow { display:none; }
@@ -380,9 +358,7 @@ body.map-focus #clouds .eyebrow { display:none; }
     justify-self:end;
     gap:5px;
   }
-  .airq-controls { grid-template-columns:1fr; grid-template-areas:"time" "timeline"; gap:0; }
   .viewer-controls .timeline-control,
-  .airq-controls .timeline-control,
   :is(#radar-surface,#metar-surface,#clouds-surface,#satellite-surface):is(:fullscreen,.expanded) .timeline-control {
     width:70vw; max-width:100%; justify-self:center; align-self:center;
   }
@@ -401,4 +377,16 @@ body.map-focus #clouds .eyebrow { display:none; }
   #nbm .forecast-row { padding:11px 13px; }
   #nbm .forecast-detail { font-size:14px; line-height:1.45; }
   .nbm-note { font-size:11px; }
+}
+
+#current .aqi-readout { min-height:0; background:none; border:0; padding:0; font-weight:400; font-size:inherit; }
+#current .aqi-readout:hover strong, #current .aqi-readout[aria-expanded=true] strong { color:var(--green); }
+#aqi-note { color:var(--muted); text-align:right; font-size:13px; margin:0 0 8px; }
+@media(max-width:600px) {
+  #current .aqi-readout { min-height:36px; font-size:10px; justify-content:center; min-width:32px; }
+  #current .section-heading h1 { font-size:clamp(13px,4vw,16px); }
+}
+@media(max-width:360px) {
+  #current .section-heading { flex-direction:column; gap:0; }
+  #current .metar-view-controls { width:100%; justify-content:space-between; }
 }
