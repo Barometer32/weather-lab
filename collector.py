@@ -41,13 +41,27 @@ def check_latest_satellite(store, now):
         locks["satellite"].release()
 
 
+nbm_lock = threading.Lock()
+
+
+def check_nbm(store, now):
+    if not nbm_lock.acquire(blocking=False):
+        return
+    try:
+        from nbm import collect as prepare_nbm
+        prepare_nbm(store, now)
+    except Exception:
+        app.logger.exception("NBM check failed, retaining previous complete forecast")
+    finally:
+        nbm_lock.release()
+
+
 def collect_minute(store, now):
-    if now.minute % 5 == 0:
-        return collect_radar_site(store, now, "KMPX")
-    # Use the existing minute tick. Publish radar independently of satellite I/O.
-    # Both workers finish before Cloud Run returns the scheduler response.
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        pool.submit(check_latest_satellite, store, now)
+    # Existing minute tick. Independent tasks publish as soon as each is ready.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pool.submit(check_nbm, store, now)
+        if now.minute % 5:
+            pool.submit(check_latest_satellite, store, now)
         return collect_radar_site(store, now, "KMPX")
 
 

@@ -84,7 +84,7 @@ def check_site(url):
     print("Checking", url)
     check_layout(url)
     assets = re.findall(r'(?:src|href)="(/static/[^"]+\.(?:js|css)(?:\?[^"]*)?)"', read(url, "/"))
-    require("/static/style.css?v=core-tabs-v1" in assets and "/static/app.js?v=lowest-live-v1" in assets,
+    require("/static/style.css?v=hopkins-nbm-v1" in assets and "/static/app.js?v=hopkins-nbm-v1" in assets,
             "Missing application assets")
     for asset in assets:
         require(".." not in urlsplit(asset).path.split("/"), "Invalid asset path")

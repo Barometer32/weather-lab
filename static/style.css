@@ -296,9 +296,9 @@ main > [role="tabpanel"] > .map-viewer { display:flex; flex-direction:column; fl
 #legend .small-note { margin:2px 0 0; font-size:10px; line-height:1.2; }
 .satellite-product-row { margin:0 0 7px; gap:8px; }
 .satellite-product-row select { min-height:36px; padding:5px 8px; font-size:13px; }
-#forecast .section-heading p:not(.eyebrow) { font-size:12px; }
-#forecast-periods { flex:1 1 0; min-height:0; overflow:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
-#forecast-status { margin:0 0 8px; }
+:is(#forecast,#nbm) .section-heading p:not(.eyebrow) { font-size:12px; }
+#forecast-periods, #nbm-periods { flex:1 1 0; min-height:0; overflow:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+#forecast-status, #nbm-status { margin:0 0 8px; }
 .airq-viewer { width:100%; max-width:none; flex:1 1 0!important; min-height:0; display:flex; flex-direction:column; margin:0; }
 .airq-map-stage { flex:1 1 0; min-height:0; grid-template-rows:minmax(0,1fr) auto; }
 #air-quality-map { grid-row:1; width:100%; height:100%; min-height:0; max-height:none; object-fit:contain; }
@@ -325,7 +325,7 @@ body.map-focus main { padding-top:6px; }
   .viewer-actions button { font-size:11px; padding:6px 8px; }
   .airq-legend { gap:5px 8px; font-size:9px; }
   .airq-controls { grid-template-areas:"time" "timeline"; gap:0; }
-  #forecast .section-heading p:not(.eyebrow) { font-size:10px; }
+  :is(#forecast,#nbm) .section-heading p:not(.eyebrow) { font-size:10px; }
 }
 @media(max-height:500px) {
   .header-inner { display:none; }
@@ -394,4 +394,15 @@ body.map-focus #clouds .eyebrow { display:none; }
   .scan-timeline { height:36px; }
   .section-heading { min-height:36px; }
   .section-heading button { min-height:32px; padding:5px 8px; font-size:12px; }
+}
+
+.nbm-note { margin:7px 0 0; color:var(--muted); font-size:12px; line-height:1.4; }
+#nbm .forecast-row:nth-child(even) { background:#f8faf9; }
+#nbm .forecast-row { padding-block:13px; }
+@media(max-width:600px) {
+  #nbm .section-heading { flex-wrap:nowrap; }
+  #nbm .section-heading .eyebrow { display:block; font-size:9px; letter-spacing:.45px; }
+  #nbm .forecast-row { padding:11px 13px; }
+  #nbm .forecast-detail { font-size:14px; line-height:1.45; }
+  .nbm-note { font-size:11px; }
 }

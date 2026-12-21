@@ -479,6 +479,22 @@ def current_api():
         return jsonify(error="Hourly airport reports are temporarily unavailable."), 502, headers
 
 
+@app.get("/api/nbm")
+def nbm_api():
+    from nbm import KEY, forecast
+    headers = {"Cache-Control": "no-store"}
+    try:
+        store = get_store()
+        snapshot = cached(KEY, 8, lambda: store.read_json(KEY)) if store else None
+        if snapshot:
+            data = forecast(snapshot, utcnow())
+            if data["periods"]:
+                return jsonify(data), 200, headers
+    except Exception:
+        app.logger.exception("NBM snapshot unavailable")
+    return jsonify(error="Waiting for a complete NBM forecast."), 503, headers
+
+
 @app.get("/api/forecast")
 def forecast_api():
     try:

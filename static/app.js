@@ -146,7 +146,10 @@ function renderForecast() {
   $("forecast-status").hidden = !warning && periods.length > 0;
   $("forecast-status").textContent = periods.length === 0 ? "No current forecast periods remain. Please refresh." :
     warning ? warning + " Showing the last available forecast." : "";
-  $("forecast-periods").replaceChildren();
+  drawPeriods($("forecast-periods"), periods);
+}
+function drawPeriods(list, periods) {
+  list.replaceChildren();
   periods.forEach(period => {
     const row = document.createElement("article"); row.className = "forecast-row";
     const name = document.createElement("h2"); name.textContent = period.name;
@@ -164,7 +167,7 @@ function renderForecast() {
     }
     const detail = document.createElement("p"); detail.className = "forecast-detail";
     detail.textContent = period.detailedForecast;
-    row.append(heading, detail); $("forecast-periods").append(row);
+    row.append(heading, detail); list.append(row);
   });
 }
 function acceptForecast(data) {
@@ -318,7 +321,52 @@ async function loadSatellite(force = false) {
   }
 }
 
-const tabs = ["current","clouds","radar","satellite","forecast","air-quality"];
+let nbmData, nbmBusy = false, nbmDrawn = "";
+function renderNbm(error = "") {
+  if ($("nbm").hidden || document.hidden) return;
+  const now = window.WeatherSun?.now?.() ?? Date.now();
+  const data = nbmData;
+  const periods = data?.periods.filter(period=>Date.parse(period.endTime)>now) || [];
+  const delayed = data && (data.stale || now-Date.parse(data.initializedAt)>3*3600000);
+  const notice = error || (delayed ? "The next model run is delayed. Showing the last complete run." : "");
+  $("nbm-status").hidden = !notice;
+  $("nbm-status").textContent = notice;
+  if (!data) {
+    $("nbm-updated").textContent = error ? "Retrying automatically" : "Loading the latest model run…";
+    return;
+  }
+  $("nbm-updated").textContent = (data._savedCopy ? "Saved · " : "") + "Initialized " + fullTime.format(new Date(data.initializedAt));
+  const key = JSON.stringify(periods);
+  if (key !== nbmDrawn) {
+    drawPeriods($("nbm-periods"), periods);
+    nbmDrawn = key;
+  }
+}
+function acceptNbm(data) {
+  if(nbmData && (Date.parse(data.initializedAt)<Date.parse(nbmData.initializedAt) ||
+    (data._savedCopy && !nbmData._savedCopy && data.initializedAt===nbmData.initializedAt))) return;
+  nbmData = data;
+  renderNbm();
+}
+async function loadNbm(force=false) {
+  if ($("nbm").hidden || document.hidden || nbmBusy) return;
+  renderNbm();
+  nbmBusy = true;
+  $("refresh-nbm").disabled = true;
+  try {
+    acceptNbm(await window.WeatherPrepared.read("/api/nbm",{force}));
+  } catch(error) {
+    renderNbm(nbmData ? "Refresh delayed. Showing the last available run." : error.message);
+  } finally {
+    nbmBusy = false;
+    $("refresh-nbm").disabled = false;
+  }
+}
+window.WeatherPrepared.subscribe("/api/nbm", acceptNbm);
+$("refresh-nbm").addEventListener("click",()=>loadNbm(true));
+setInterval(()=>loadNbm(true),30000);
+
+const tabs = ["current","clouds","radar","satellite","forecast","nbm","air-quality"];
 function selectTab(id) {
   window.WeatherFullscreen.select?.(id);
   for(const name of tabs) {$(name).hidden=name!==id; $("tab-"+name).setAttribute("aria-selected",String(name===id)); $("tab-"+name).tabIndex=name===id?0:-1;}
@@ -326,6 +374,7 @@ function selectTab(id) {
   window.WeatherMetars?.select(id);
   if(id === "radar") { loadRadar(); setTimeout(()=>map && map.invalidateSize(),0); } else { ++radarRequest; radarBusy=false; $("refresh-radar").disabled=false; }
   if(id === "forecast") loadForecast();
+  if(id === "nbm") loadNbm();
   window.WeatherAirQuality?.select(id);
   if(id === "satellite") { loadSatellite(); setTimeout(()=>satelliteMap && satelliteMap.invalidateSize(),0); } else { ++satelliteRequest; satelliteBusy = false; $("refresh-satellite").disabled = false; }
 }
@@ -406,6 +455,7 @@ document.addEventListener("visibilitychange",()=>{
     if (!$("radar").hidden) loadRadar();
     if (!$("satellite").hidden) loadSatellite();
     refreshVisibleForecast();
+    loadNbm(true);
     window.WeatherPrepared.prime();
   }
 });

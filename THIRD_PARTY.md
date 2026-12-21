@@ -55,3 +55,7 @@ https://aviationweather.gov/help/data/
 Native radar decoder: MetPy 1.7.1 (NSF Unidata), BSD 3-Clause.
 https://github.com/Unidata/MetPy
 https://registry.opendata.aws/noaa-nexrad/
+
+National Blend of Models (NBM) CONUS core grids from NOAA via the AWS Open Data Registry
+https://registry.opendata.aws/noaa-nbm/
+Weather Lab generates local summaries from the model data. Grid extraction uses ECMWF ecCodes and pyproj.

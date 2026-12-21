@@ -8,12 +8,13 @@ window.WeatherPrepared = (() => {
   const radarManifest="/api/radar?site=KMPX",satelliteManifest="/api/satellite/truecolor";
 
   const airQuality="/api/air-quality";
-  const paths=[current,metarLoop,radarManifest,"/api/forecast",satelliteManifest,airQuality];
+  const paths=[current,metarLoop,radarManifest,"/api/forecast",satelliteManifest,airQuality,"/api/nbm"];
   const defaultImagery=[radarManifest,satelliteManifest,airQuality];
   const hour=3600000;
   const maxSavedAge=url=>url===current||url===metarLoop?12*hour:6*hour;
   function fresh(url, stamp) {
     const now = Date.now();
+    if (url === "/api/nbm") return now-stamp < 15000 && Math.floor(now/hour)===Math.floor(stamp/hour);
     if (url === satelliteManifest) return now-stamp < 8000;
     if (url === "/api/forecast") {
       const clock = window.WeatherSun?.now?.() ?? now;
@@ -63,7 +64,7 @@ window.WeatherPrepared = (() => {
         const started=Date.now();
         // Do not let one stalled forecast request block every later refresh.
         const options={cache:"no-store"};
-        if((url==="/api/forecast"||url===metarLoop||url===satelliteManifest) && window.AbortSignal?.timeout) options.signal=window.AbortSignal.timeout(15000);
+        if((url==="/api/forecast"||url==="/api/nbm"||url===metarLoop||url===satelliteManifest) && window.AbortSignal?.timeout) options.signal=window.AbortSignal.timeout(15000);
         const response=await fetch(url,options),data=await response.json();
         if(!response.ok)throw Error(data.error||"Prepared weather data unavailable.");
         if((url===current||url===metarLoop)&&data.serverTime)window.WeatherSun?.sync(data.serverTime,started);

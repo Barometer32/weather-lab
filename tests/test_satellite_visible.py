@@ -91,7 +91,7 @@ def test_minute_tick_adds_only_latest_and_preserves_loop():
     Image.new("RGB", (1600, 900)).save(buf, "JPEG")
     now = NOW + timedelta(minutes=1)
     html = " ".join(urls).encode()
-    with patch("collector.collect_radar_site", return_value={"frames": 30}) as radar, \
+    with patch("collector.check_nbm"), patch("collector.collect_radar_site", return_value={"frames": 30}) as radar, \
             patch("app.download", side_effect=[html, buf.getvalue(), html]) as download:
         assert collector.collect_minute(store, NOW) == {"frames": 30}
         download.assert_not_called()
@@ -111,7 +111,7 @@ def test_minute_tick_adds_only_latest_and_preserves_loop():
 def test_quick_check_failure_does_not_fail_radar_or_overwrite_satellite():
     import collector
     store = MemoryStore()
-    with patch("collector.collect_radar_site", return_value={"frames": 22}), patch("app.download", side_effect=TimeoutError):
+    with patch("collector.check_nbm"), patch("collector.collect_radar_site", return_value={"frames": 22}), patch("app.download", side_effect=TimeoutError):
         assert collector.collect_minute(store, NOW+timedelta(minutes=2)) == {"frames": 22}
     assert not store.writes and not collector.locks["satellite"].locked()
 
