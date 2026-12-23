@@ -14,9 +14,63 @@ window.WeatherCurrent = (() => {
 
   const aqiPath = "/api/aqi";
   const details = element("aqi-details"), note = element("aqi-note");
+  const panel = element("aqi-forecast");
+  let requestedHour, loading = false;
+  async function loadOutlook() {
+    const now = window.WeatherSun?.now() ?? Date.now();
+    const hour = Math.floor(now / 3600000);
+    if (loading || requestedHour === hour || note.hidden) return;
+    loading = true;
+    panel.textContent = "Loading 24-hour outlook…";
+    try {
+      const response = await fetch("/api/aqi-forecast", {cache: "no-store"});
+      if (!response.ok) throw Error();
+      const {hours, values} = await response.json();
+      if (hours.length !== 24 || values.length !== 24 || !values.every(Number.isFinite)) throw Error();
+      const peak = Math.max(...values), top = Math.max(50, Math.ceil(peak / 25) * 25);
+      const label = i => time.format(hours[i] * 1000);
+      const box = document.createElement("div");
+      box.className = "air-bars";
+      const head = document.createElement("div"), reading = document.createElement("span");
+      head.className = "air-head";
+      head.textContent = "Hopkins · Next 24 hours";
+      const summary = "Peak " + peak + " at " + label(values.indexOf(peak));
+      reading.textContent = summary;
+      head.append(reading);
+      const scale = document.createElement("div");
+      scale.className = "air-scale";
+      values.forEach((v,i) => {
+        const bar = document.createElement("button");
+        bar.type = "button";
+        const description = savedTime.format(hours[i]*1000) + " CT · AQI " + v;
+        bar.setAttribute("aria-label", description);
+        const color = ["#188360","#c29a0e","#d46914","#c32e44","#8145a4","#782342"][[50,100,150,200,300,Infinity].findIndex(n=>v<=n)];
+        bar.style.setProperty("--level",Math.max(2,100*v/top)+"%");
+        bar.style.setProperty("--tone",color);
+        bar.onfocus = bar.onclick = bar.onpointerenter = () => reading.textContent = description;
+        box.append(bar);
+        if (i%4===0) {
+          const tick = document.createElement("span");
+          tick.textContent = label(i);
+          scale.append(tick);
+        }
+      });
+      box.onpointerleave = () => reading.textContent = summary;
+      const credit = document.createElement("a");
+      credit.href = "https://open-meteo.com/en/docs/air-quality-api";
+      credit.textContent = "CAMS via Open-Meteo";
+      const foot = document.createElement("small");
+      foot.append("Regional US AQI estimate · CT · ",credit);
+      panel.replaceChildren(head, box, scale, foot);
+      requestedHour = hour;
+    } catch {
+      panel.textContent = "24-hour outlook unavailable. Reopen to retry.";
+    } finally { loading = false; }
+  }
   let lastAqi;
   details.addEventListener("click", () => {
-    note.hidden = !note.hidden;
+    panel.hidden = note.hidden = !note.hidden;
+    if (!note.hidden) loadOutlook();
     details.setAttribute("aria-expanded", String(!note.hidden));
   });
 
@@ -39,7 +93,10 @@ window.WeatherCurrent = (() => {
   window.WeatherPrepared.subscribe(aqiPath, showAqi);
   setInterval(() => {
     if (!document.hidden && !element("current").hidden) refreshAqi(true);
-  }, 300_000);
+  }, 1800_000);
+  setInterval(() => {
+    if (!document.hidden && !element("current").hidden && !note.hidden) loadOutlook();
+  }, 60_000);
 
   function schedule(delay = 120_000) {
     clearTimeout(nextCheck);

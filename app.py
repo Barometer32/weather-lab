@@ -648,6 +648,37 @@ def radar_api():
         return jsonify(error="Radar feed unavailable. Please try again shortly."), 502
 
 
+# Keep model estimates separate from the observed AirNow snapshot.
+_aqi_lock = threading.Lock()
+_aqi_series = {}
+_aqi_retry = 0
+
+
+@app.get("/api/aqi-forecast")
+def hopkins_air_forecast():
+    global _aqi_series, _aqi_retry
+    first = int(utcnow().timestamp()) // 3600 * 3600 + 3600
+    with _aqi_lock:
+        if time.monotonic() >= _aqi_retry:
+            _aqi_retry = time.monotonic() + 600
+            try:
+                url = ("https://air-quality-api.open-meteo.com/v1/air-quality?"
+                       "latitude=44.925&longitude=-93.404&hourly=us_aqi&forecast_days=3&timeformat=unixtime")
+                with urlopen(Request(url, headers={"User-Agent": "WeatherLab-Hopkins/1.0"}), timeout=6) as response:
+                    hourly = json.loads(response.read(100000))["hourly"]
+                series = {t: round(v) for t, v in zip(hourly["time"], hourly["us_aqi"])
+                          if type(t) is int and type(v) in (float, int) and 0 <= v <= 500}
+                if all(first + i * 3600 in series for i in range(30)):
+                    _aqi_series = series
+                    _aqi_retry = time.monotonic() + 21600
+            except (OSError, KeyError, TypeError, ValueError):
+                app.logger.warning("Hopkins CAMS forecast unavailable")
+        hours = [first + i * 3600 for i in range(24)]
+        if not all(t in _aqi_series for t in hours):
+            return jsonify(error="Forecast unavailable"), 503, {"Cache-Control": "no-store"}
+        return jsonify(hours=hours, values=[_aqi_series[t] for t in hours]), 200, {"Cache-Control": "no-store"}
+
+
 @app.get("/api/aqi")
 def local_aqi():
     from air_quality import MAX_AGE
@@ -734,4 +765,3 @@ def prepared_asset(key):
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "8080")), debug=False)
-

@@ -380,3 +380,19 @@ body.map-focus #clouds .eyebrow { display:none; }
   #current .section-heading { flex-direction:column; gap:0; }
   #current .metar-view-controls { width:100%; justify-content:space-between; }
 }
+
+#current .aqi-readout { font-size:12px; gap:4px; color:var(--muted); min-height:36px; }
+#current .aqi-readout strong { font-size:16px; font-weight:500; color:inherit; }
+#current .aqi-readout[aria-expanded=true] strong { color:var(--green); }
+#aqi-forecast { border:1px solid #d9e5df; padding:12px; border-radius:10px; margin-bottom:12px; font-size:13px; }
+.air-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px; font-weight:600; }
+.air-head span { color:var(--green); }
+.air-bars { display:grid; grid-template-columns:repeat(24,1fr); margin-top:10px; border-bottom:1px solid #ccd7d1; }
+#aqi-forecast .air-bars button { background:linear-gradient(to top,var(--tone) var(--level),transparent var(--level)); padding:0; min-width:0; height:76px; border:1px solid white; border-radius:0; }
+.air-bars button:is(:hover,:focus) { outline:2px solid #243d36; z-index:1; }
+.air-scale { display:grid; grid-template-columns:repeat(6,1fr); font-size:10px; margin:4px 0 10px; color:var(--muted); }
+@media(max-width:600px) {
+  #current .aqi-readout {font-size:10px;}
+  #current .aqi-readout strong {font-size:14px;}
+  #aqi-note {text-align:left; font-size:12px;}
+}

@@ -6,12 +6,12 @@
   <meta name="description" content="Twin Cities hourly observations, cloud maps, MPX radar, GOES satellite imagery, and the NWS Hopkins forecast.">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/vendor/leaflet.css">
-  <link rel="stylesheet" href="/static/style.css?v=hopkins-nws-v1">
+  <link rel="stylesheet" href="/static/style.css?v=aqi24-v1">
   <link rel="preload" href="/api/current" as="fetch" crossorigin="anonymous">
   <link rel="preload" href="/api/station-plots?view=loop" as="fetch" crossorigin="anonymous">
   <script defer src="/static/sun-angle.js?v=forecast-clock-v2"></script>
   <script defer src="/static/prepared-data.js?v=hopkins-nws-v1"></script>
-  <script defer src="/static/current-hourly.js?v=local-aqi-v1"></script>
+  <script defer src="/static/current-hourly.js?v=aqi24-v1"></script>
   <script defer src="/static/vendor/leaflet.js?v=1.9.4"></script>
   <script defer src="/static/native-radar.js?v=radar-products-v1"></script>
   <script defer src="/static/map-fullscreen.js?v=current-default-v1"></script>
@@ -37,12 +37,13 @@
   <div class="section-heading">
     <h1>KMSP · KFCM · KMIC</h1>
     <div class="metar-view-controls">
-      <button type="button" class="aqi-readout" id="aqi-details" aria-controls="aqi-note" aria-expanded="false" aria-describedby="aqi-note">AQI <strong id="current-aqi">—</strong></button>
+      <button type="button" class="aqi-readout" id="aqi-details" aria-controls="aqi-note aqi-forecast" aria-expanded="false" aria-describedby="aqi-note">AQI <strong id="current-aqi">—</strong></button>
       <span class="sun-angle-readout" title="Current apparent solar elevation in Hopkins, MN"><span class="sun-angle-label">Sun angle</span> <strong id="current-sun-angle">—</strong></span>
       <button class="secondary" id="refresh-current">Refresh</button>
     </div>
   </div>
   <p id="aqi-note" hidden>AirNow · Twin Cities, MN</p>
+  <div id="aqi-forecast" hidden aria-live="polite"></div>
   <p id="current-status" role="status">Loading hourly reports…</p>
   <div class="table-wrap current-history" tabindex="0" role="region" aria-label="Latest complete hour and previous 12 hours">
     <table aria-label="Hourly station averages">

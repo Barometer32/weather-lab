@@ -24,7 +24,7 @@ GitHub branch: `experimental-airport-plots`.
 | weather-live-satellite | /collect/satellite |
 | weather-live-air-quality | /collect/air-quality |
 
-The air quality job checks AirNow every five minutes. Hopkins ZIP 55343 belongs to the Twin Cities, MN reporting area. CURRENT displays the highest pollutant AQI for its latest observation hour. After three hours without a new reading the value becomes a dash.
+The air quality job skips AirNow requests for 29 minutes after a successful check. Expand AQI to see a separate 24-hour regional US AQI forecast for central Hopkins from CAMS via Open-Meteo. The web worker caches the model series for six hours. Hopkins ZIP 55343 belongs to the Twin Cities, MN reporting area. CURRENT displays the highest pollutant AQI for its latest observation hour. After three hours without a new reading the value becomes a dash.
 
 The radar job runs every minute. Between the five-minute satellite updates it also checks the True Color listing in parallel and saves only a new latest frame. The satellite job still fills gaps in the 24-frame loop and refreshes boundaries. The visible satellite page checks the prepared list every 15 seconds. The timestamp is the source observation time, which precedes publication.
 

@@ -240,6 +240,11 @@ def collect_metar_clouds(store, now):
 
 def collect_air_quality(store, now):
     from air_quality import collect
+    previous = store.read_json("live/aqi.json") or {}
+    if previous.get("checkedAt"):
+        checked = datetime.fromisoformat(previous["checkedAt"].replace("Z", "+00:00"))
+        if 0 <= (now - checked).total_seconds() < 29 * 60:
+            return previous
     return collect(store, now)
 
 
@@ -299,4 +304,3 @@ def collect(kind):
 
 
 logging.basicConfig(level=logging.INFO)
-
