@@ -37,7 +37,7 @@ def check_layout(base):
     assert 'id="tab-observations"' not in html and '<section id="observations"' not in html
     assert 'href="/api/station-plots?view=loop" as="fetch"' in html
     assert 'href="/api/current" as="fetch"' in html
-    assert '/static/current-hourly.js?v=local-aqi-v1' in html
+    assert '/static/current-hourly.js?v=aqi24-v1' in html
     current = html.split('<section id="current"', 1)[1].split('</section>', 1)[0]
     assert re.findall(r'<h1>([^<]+)</h1>', current) == ["KMSP · KFCM · KMIC"]
     assert re.findall(r'<th scope="col">([^<]+)</th>', current) == ["Time (CT)", "Temp.", "Dew point", "Wind"]
@@ -71,7 +71,7 @@ def check_layout(base):
     assert '/static/app.js?v=hopkins-nws-v1' in html
     assert 'id="satellite-save-view"' in html and 'id="satellite-reset"' in html
     assert 'id="radar-product"' not in html and "KMPX · LOWEST TILT" in html
-    assert '/static/style.css?v=hopkins-nws-v1' in html
+    assert '/static/style.css?v=aqi24-v1' in html
     assert 'id="forecast"' in html and 'id="forecast-periods"' in html
     assert '<section id="clouds" role="tabpanel" aria-labelledby="tab-clouds" hidden>' in html
     assert all('id="tab-' + tab + '"' not in html for tab in ("hourly", "hrmetar"))
